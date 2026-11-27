@@ -22,6 +22,7 @@ import { recordAnswered } from "./stats.js";
 import { intentInfo } from "./intents.js";
 import { isContractAddress } from "./chain.js";
 import { checkTokenSafety, formatPriceUsd } from "./token-safety.js";
+import { truvianPreflight, describePreflight, TRUVIAN_DISCLOSURE } from "./truvian-preflight.js";
 
 const EVM_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 const EVM_TRANSACTION_RE = /^0x[a-fA-F0-9]{64}$/;
@@ -97,6 +98,19 @@ export function describeEngineError(err) {
   return `Something went wrong: ${err?.message ?? String(err)}`;
 }
 
+// Who was paid, how much, and the receipt to check it with, one line per
+// miner. Only the Anjoman key route returns a receipt.
+export function describePayment(payment) {
+  if (!payment?.rows?.length) return null;
+  return payment.rows
+    .map((row) => {
+      const who = row.minerName ?? (row.minerId ? `miner ${row.minerId}` : "an unnamed miner");
+      const amount = typeof row.amountUsd === "number" ? `$${row.amountUsd.toFixed(2)} ` : "";
+      return `Paid: ${amount}to ${who}, receipt ${row.receiptHash ?? "not given"}`;
+    })
+    .join("\n");
+}
+
 // Turns the sentinel miner's assess-wallet payload into a short, readable
 // verdict. The evidence array can be large, so it is counted and summarised
 // by signal code rather than dumped whole into the response.
@@ -136,6 +150,7 @@ export function shapeWalletVerdict(body, fallbackMinerName, fallbackMinerId) {
       : "Evidence: none given",
     `Answered by: ${body?.miner_name ?? fallbackMinerName} (miner id ${body?.miner_id ?? fallbackMinerId})`,
     typeof body?.cost_usd === "number" ? `Cost: $${body.cost_usd.toFixed(2)}` : null,
+    describePayment(body?.payment),
   ].filter(Boolean);
 
   return lines.join("\n");
@@ -174,6 +189,8 @@ export function shapeLinkVerdict(domain, sslOutcome, geoOutcome) {
     summarizeCheck("Certificate", sslOutcome),
     summarizeCheck("Hosting location", geoOutcome),
     costs > 0 ? `Cost: $${costs.toFixed(2)}` : null,
+    describePayment(sslOutcome?.payment),
+    describePayment(geoOutcome?.payment),
   ].filter(Boolean);
 
   return lines.join("\n");
@@ -193,6 +210,7 @@ async function safeAskMiner(minerId, opts) {
       costUsd: typeof body.cost_usd === "number" ? body.cost_usd : null,
       signalHash: body.signal_hash ?? null,
       paymentTx: settlement?.transaction ?? settlement?.tx ?? null,
+      payment: body.payment ?? null,
       body,
     };
   } catch (err) {
@@ -426,6 +444,7 @@ export function shapeLookupVerdict(value, outcome, fallbackMinerName, fallbackMi
     confidence !== null ? `Confidence: ${Math.round(confidence * 100)}%` : null,
     `Answered by: ${outcome.minerName ?? fallbackMinerName} (miner id ${outcome.minerId ?? fallbackMinerId})`,
     typeof outcome.costUsd === "number" ? `Cost: $${outcome.costUsd.toFixed(2)}` : null,
+    describePayment(outcome.payment),
   ].filter(Boolean);
   return lines.join("\n");
 }
@@ -558,6 +577,28 @@ function registerTools(server) {
     },
     async ({ address, chain }) => checkTokenSafetyTool({ address, chain })
   );
+
+  server.registerTool(
+    "check_token_trade_preflight",
+    {
+      title: "Trade preflight for a token (Truvian Shield)",
+      description:
+        `Before an agent trades a token, asks for HOLD, REVIEW or REJECT from ${TRUVIAN_DISCLOSURE}. Only HOLD clears a trade. Takes 30 to 60 seconds and Truvian allows 5 free runs a day per address. AskLens does not produce this decision.`,
+      inputSchema: {
+        token: z.string().describe("The token contract address, 0x followed by 40 hex characters."),
+        pool: z.string().describe("The pool address the trade would go through."),
+        tradeUsd: z.number().describe("The size of the trade in US dollars."),
+        chain: z
+          .string()
+          .optional()
+          .describe("ethereum, base, arbitrum, optimism, polygon, bsc or avalanche. Defaults to ethereum."),
+      },
+    },
+    async ({ token, pool, tradeUsd, chain }) => {
+      const result = await truvianPreflight({ token, pool, tradeUsd, chain });
+      return textResult(describePreflight(result), !result.ok);
+    }
+  );
 }
 
 // A fresh server is required for each remote MCP connection. Tool handlers
@@ -585,7 +626,7 @@ export async function main() {
 
   if (!paymentReady()) {
     console.error(
-      "[mcp] no wallet key configured (EVM_PRIVATE_KEY). Tool calls will fail with a friendly error until one is set."
+      "[mcp] no payment key configured (TELEGRAPH_API_KEY, or EVM_PRIVATE_KEY as a fallback). Tool calls will fail with a friendly error until one is set."
     );
   }
 
