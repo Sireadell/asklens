@@ -121,20 +121,22 @@ Limits of this check: two miners can read the same public source, so agreement i
 
 ## Spend board (off by default)
 
-Nothing is reported unless you set `BOARD_URL`. When set, each purchase with a known charge sends one request to `<BOARD_URL>/api/spend` with exactly these fields:
+Nothing is reported unless you set `BOARD_URL`. When set, each billed call that came with a receipt sends one request to `<BOARD_URL>/api/spend`, straight after the purchase, with exactly these fields:
 
 | Field | What it holds |
 |---|---|
 | `install_id` | A random ID made on first report, kept in the data folder. Not tied to your name, machine or key |
 | `label` | `outside`, or `ours` for the board owner's own test runs |
 | `task` | Your task's name. Keep personal details out of task names |
-| `intent` | For example `CRYPTO_PRICE` |
-| `miner` | The miner that answered |
-| `amount_usd` | What was charged |
-| `receipt_hash` | The Telegraph receipt, if the reply had one |
+| `intent` | The network's name for it, for example `CRYPTO_PRICE_USD` |
+| `miner` | The miner that answered, or `unknown` |
+| `amount_usd` | What that call was charged |
+| `receipt_hash` | The Telegraph receipt for that call |
 | `bought_at` | Time of the purchase |
 
-Your questions, the answers, your city or coin settings and your key are not sent. As with any web request, the board's server can see your network address. The board may show these rows in public. To stop, remove `BOARD_URL`. A board that is down never affects buying.
+Your questions, the answers, your city or coin settings and your key are not sent. As with any web request, the board's server can see your network address. The board may show these rows in public. A receipt hash points to an entry in Telegraph's public record, which also shows the wallet address that paid, so anyone can link your rows to that address.
+
+The board checks each receipt against that record, and counts it only if the report arrived before Telegraph published it. A report is sent once. If it fails you get a warning, it is not sent again, and buying carries on. To stop reporting, remove `BOARD_URL`.
 
 ## What is sent to Telegraph
 

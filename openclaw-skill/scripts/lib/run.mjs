@@ -26,6 +26,8 @@ export async function runTask(task, config, deps) {
 
   const purchases = [];
   const warnings = [];
+  // Board reports on their way. Buying never waits for them.
+  const reports = [];
 
   // Reserves, buys and settles one answer.
   async function buy(kind, holdMicros, miner) {
@@ -49,12 +51,15 @@ export async function runTask(task, config, deps) {
     await ledger.settle(hold.id, { status: known ? "charged" : "unconfirmed", chargedMicros: reply.chargedMicros, miner: reply.miner, receiptHash: reply.receiptHash });
     if (!known) warnings.push(`The reply gave no price, so ${dollars(holdMicros)} stays counted against today's limits.`);
     purchases.push({ kind, miner: reply.miner, chargedMicros: reply.chargedMicros, receiptHash: reply.receiptHash });
-    if (known && reply.chargedMicros > 0) {
-      const sent = await reportSpend({
-        dir, env, fetchFn, task: task.name, intent: task.intentName, miner: reply.miner,
-        chargedMicros: reply.chargedMicros, receiptHash: reply.receiptHash, at: now.toISOString(),
-      });
-      if (sent.error) warnings.push(`Spend board not updated: ${sent.error}.`);
+    // Sent once, straight away. A failure is only ever a warning.
+    for (const bill of reply.bills) {
+      if (!(bill.micros > 0)) continue;
+      reports.push(reportSpend({
+        dir, env, fetchFn, task: task.name, intent: bill.intent ?? task.intentId, miner: bill.miner,
+        chargedMicros: bill.micros, receiptHash: bill.receiptHash, at: now.toISOString(),
+      }).then((sent) => {
+        if (sent.error) warnings.push(`Spend board not updated: ${sent.error}.`);
+      }));
     }
     return { reply };
   }
@@ -88,6 +93,7 @@ export async function runTask(task, config, deps) {
     if (second) answers.push(second);
     verdict = decide(task, one.reply, second, why);
   }
+  await Promise.all(reports);
   return finish(verdict, answers, warnings);
 
   function finish(verdict, got, warned) {

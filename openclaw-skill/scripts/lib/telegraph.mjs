@@ -101,6 +101,18 @@ export function readReply(reply) {
   // A miner is named by number (miner_id) or by short name (miner), so both are kept.
   const used = [node.miner_id, ...rows.flatMap((r) => [r?.miner_id, r?.miner])].filter((v) => v !== undefined && v !== null && v !== "");
   const miner = node.miner_name || rows[0]?.miner_name || rows[0]?.miner || node.miner_id;
+  // One entry per billed call, each with its own receipt: what a spend board
+  // can check against Telegraph's public record.
+  const name = (id) => (id !== undefined && String(id) === String(node.miner_id) ? node.miner_name : undefined);
+  const bills = rows.length
+    ? rows.map((r) => ({
+        micros: whole(r?.amount_uusdc),
+        receiptHash: r?.receipt_hash ?? (rows.length === 1 ? receipt?.receipt_hash : null) ?? null,
+        miner: r?.miner_name ?? name(r?.miner_id) ?? (rows.length === 1 ? node.miner_name : undefined) ?? r?.miner ?? r?.miner_id ?? null,
+        intent: r?.intent ?? node.intent ?? null,
+      }))
+    : [{ micros: chargedMicros, receiptHash: receipt?.receipt_hash ?? receipt?.receiptHash ?? null, miner: miner ?? null, intent: receipt?.intent ?? node.intent ?? null }];
+
   const conflicts = f?.conflicts ?? f?.disagreements;
 
   return {
@@ -111,6 +123,7 @@ export function readReply(reply) {
     fallback: Boolean(node.delivery) && node.delivery !== "specialist",
     conflict: Array.isArray(conflicts) ? conflicts.length > 0 : Boolean(conflicts),
     chargedMicros,
+    bills,
     minerIds: [...new Set(used.map(String))],
     miner: miner === undefined || miner === null ? null : String(miner),
     receiptHash: receipt?.receipt_hash ?? receipt?.receiptHash ?? rows.find((r) => r?.receipt_hash)?.receipt_hash ?? null,

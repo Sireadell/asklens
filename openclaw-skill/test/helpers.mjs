@@ -24,7 +24,9 @@ export function config({ cap = 1, budget = 1, extra = "", intent = "CRYPTO_PRICE
   );
 }
 
-export const reply = (answer, { miner = 11, status = "complete", micros = 10_000, receipt = "0xabc", conflicts, delivery } = {}) => ({
+export const RECEIPT = `0x${"ab".repeat(32)}`;
+
+export const reply = (answer, { miner = 11, status = "complete", micros = 10_000, receipt = RECEIPT, conflicts, delivery } = {}) => ({
   result: {
     delivery,
     result: answer,

@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main, EXIT } from "../scripts/buy.mjs";
 import { parseTaskFile, ConfigError } from "../scripts/lib/config.mjs";
-import { tempDir, reply, network } from "./helpers.mjs";
+import { tempDir, reply, network, RECEIPT } from "./helpers.mjs";
 
 const template = readFileSync(new URL("../HEARTBEAT.md", import.meta.url), "utf8");
 
@@ -109,9 +109,9 @@ test("the board gets exactly the agreed fields, labelled outside by default", as
   assert.equal(report.url, "https://board.example/api/spend");
   assert.deepEqual(Object.keys(report.body), ["install_id", "label", "task", "intent", "miner", "amount_usd", "receipt_hash", "bought_at"]);
   assert.equal(report.body.label, "outside");
-  assert.equal(report.body.intent, "CRYPTO_PRICE");
+  assert.equal(report.body.intent, "CRYPTO_PRICE_USD");
   assert.equal(report.body.amount_usd, 0.01);
-  assert.equal(report.body.receipt_hash, "0xabc");
+  assert.equal(report.body.receipt_hash, RECEIPT);
   assert.equal(report.body.install_id, readFileSync(join(dir, "install-id"), "utf8").trim());
   assert.match(report.body.install_id, /^[0-9a-f-]{36}$/);
   assert.equal(report.init.headers.Authorization, undefined);
