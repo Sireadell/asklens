@@ -1,0 +1,53 @@
+{
+  "result": {
+    "miner_id": "32003",
+    "miner_name": "Kraken Spot Price",
+    "endpoint": "/query",
+    "result": {
+      "price_usd": 59784.9
+    },
+    "result_shape": "intent",
+    "format_version": 1,
+    "field_status": {
+      "price_usd": "ok"
+    },
+    "input": {
+      "symbol": "BTC"
+    },
+    "input_schema_version": 3,
+    "cost_usd": 0.01,
+    "duration_ms": 431,
+    "timestamp": "2026-11-27T20:01:48.39016016Z",
+    "intent": "CRYPTO_PRICE_USD",
+    "intent_version": 1,
+    "signal_hash": "0x8042b89141b5ba8308d58297980889fde1ae4ac1568ea05fa09ee9b637df86cc",
+    "payments": [
+      {
+        "miner": "crypto-kraken",
+        "intent": "CRYPTO_PRICE_USD",
+        "amount_uusdc": 10000,
+        "receipt_hash": "0x3e6f9747232dc9dc6743bc3abe78cdea5c6b192d1821698fb7a3b0dcd37d27b5"
+      }
+    ],
+    "cost_usd_total": 0.01,
+    "delivery": "specialist",
+    "served_rank": 1,
+    "sources": [
+      {
+        "miner": "crypto-kraken",
+        "intent": "CRYPTO_PRICE_USD"
+      }
+    ]
+  },
+  "receipt": {
+    "receipt_hash": "0x3e6f9747232dc9dc6743bc3abe78cdea5c6b192d1821698fb7a3b0dcd37d27b5",
+    "rail": "escrow",
+    "miner": "2865",
+    "intent": "CRYPTO_PRICE_USD",
+    "amount_uusdc": "10000",
+    "epoch_id": 67,
+    "settlement": "epoch",
+    "chain": "telegraph",
+    "timestamp": 1795809718
+  }
+}

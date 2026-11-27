@@ -1,0 +1,152 @@
+// Judging answers: can the value be read, is it in range, and do two answers
+// agree. A value is only handed to the agent when these checks allow it.
+
+export const DEFAULT_TOLERANCE = { price: 1, temperature: 2 }; // percent, degrees C
+const DEFAULT_RANGE = { price: [Number.MIN_VALUE, Infinity], temperature: [-90, 60] };
+
+const PRICE_FIELDS = ["price_usd", "priceUsd", "usd_price", "price", "current_price", "usd", "last_price", "value"];
+const CELSIUS_FIELDS = ["temperature_c", "temp_c", "temperature_celsius", "current_temperature_c", "temperatureC"];
+const PLAIN_TEMP_FIELDS = ["temperature", "temp", "current_temperature", "air_temperature", "value"];
+const FAHRENHEIT_FIELDS = ["temperature_f", "temp_f", "temperature_fahrenheit"];
+const NESTED = ["data", "result", "body", "payload", "current"];
+
+function number(v) {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  // Only a string that is nothing but a number. Numbers are never lifted out of prose.
+  if (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim())) return Number(v.trim());
+  return null;
+}
+
+function objects(answer) {
+  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return [];
+  return [answer, ...NESTED.map((k) => answer[k]).filter((v) => v && typeof v === "object" && !Array.isArray(v))];
+}
+
+function first(obj, fields) {
+  for (const f of fields) {
+    const n = number(obj[f]);
+    if (n !== null) return n;
+  }
+  return null;
+}
+
+const toCelsius = (f) => Math.round(((f - 32) * 5 / 9) * 100) / 100;
+
+// Returns { value } or { problem }.
+export function readValue(task, answer) {
+  for (const obj of objects(answer)) {
+    if (task.kind === "price") {
+      const symbol = String(obj.symbol ?? obj.asset ?? "").toUpperCase();
+      // "BTC", "BTCUSDT" and "BTC-USD" are fine for BTC. Another asset is not.
+      if (/^[A-Z0-9]{2,10}([-/_]?(USD|USDT|USDC))?$/.test(symbol) && !symbol.startsWith(task.params.symbol)) {
+        return { problem: `the answer is about ${symbol}, not ${task.params.symbol}` };
+      }
+      const currency = String(obj.currency ?? obj.quote ?? "").toUpperCase();
+      const value = first(obj, PRICE_FIELDS);
+      if (value === null) continue;
+      if (currency && !["USD", "USDT", "USDC", "$"].includes(currency)) return { problem: `the price is in ${currency}, not USD` };
+      return { value };
+    }
+    const celsius = first(obj, CELSIUS_FIELDS);
+    if (celsius !== null) return { value: celsius };
+    const plain = first(obj, PLAIN_TEMP_FIELDS);
+    if (plain !== null) {
+      const unit = String(obj.unit ?? obj.units ?? obj.temperature_unit ?? "").trim().toUpperCase().replace("°", "");
+      if (!unit || ["C", "CELSIUS", "METRIC"].includes(unit)) return { value: plain };
+      if (["F", "FAHRENHEIT", "IMPERIAL"].includes(unit)) return { value: toCelsius(plain) };
+      return { problem: `unknown temperature unit "${unit}"` };
+    }
+    const fahrenheit = first(obj, FAHRENHEIT_FIELDS);
+    if (fahrenheit !== null) return { value: toCelsius(fahrenheit) };
+  }
+  return { problem: "no readable number in the answer" };
+}
+
+const TEXT_FIELDS = ["answer", "summary", "result", "response", "text", "message", "output", "signal"];
+
+export function readText(answer) {
+  if (typeof answer === "string") return answer.trim() || null;
+  for (const obj of objects(answer)) {
+    for (const f of TEXT_FIELDS) if (typeof obj[f] === "string" && obj[f].trim()) return obj[f].trim();
+  }
+  // Search answers often arrive as a list of results.
+  if (answer && typeof answer === "object") {
+    const list = Array.isArray(answer) ? answer : [answer.results, answer.items, answer.sources].find(Array.isArray);
+    if (list ? list.length : Object.keys(answer).length) return JSON.stringify(answer).slice(0, 2000);
+  }
+  return null;
+}
+
+const BAD_STATUS = new Set(["unavailable", "unverifiable", "failed", "unsupported", "error"]);
+
+// One answer on its own. usable: has an in-range value from a status that can
+// be relied on. clean: usable and complete, so no second answer is needed.
+export function assess(task, reply) {
+  const out = { value: null, usable: false, clean: false, problems: [] };
+  if (reply.status === "partial") out.problems.push("the answer is partial");
+  if (BAD_STATUS.has(reply.status)) out.problems.push(`the answer is ${reply.status}`);
+  if (reply.conflict) out.problems.push("the miners behind this answer disagree");
+  if (reply.fallback) {
+    // Nothing from a fallback answer is kept, not even to compare against.
+    out.problems.push("no miner answered; the network fell back to a general model");
+    return out;
+  }
+  if (task.kind === "text") {
+    out.value = readText(reply.answer);
+    if (out.value === null) out.problems.push("the answer is empty");
+    out.usable = out.value !== null && !BAD_STATUS.has(reply.status);
+  } else {
+    const read = readValue(task, reply.answer);
+    if (read.problem) out.problems.push(read.problem);
+    else {
+      out.value = read.value;
+      const [lo, hi] = DEFAULT_RANGE[task.kind];
+      const min = task.min ?? lo;
+      const max = task.max ?? hi;
+      const inRange = read.value >= min && read.value <= max;
+      if (!inRange) {
+        const shown = (n) => (n === Number.MIN_VALUE ? "above 0" : String(n));
+        out.problems.push(`${read.value} is out of range (${shown(min)} to ${max === Infinity ? "any" : max})`);
+      }
+      out.usable = inRange && !BAD_STATUS.has(reply.status);
+    }
+  }
+  out.clean = out.usable && reply.status !== "partial" && !reply.conflict;
+  return out;
+}
+
+export function agree(task, a, b) {
+  const tolerance = task.tolerance ?? DEFAULT_TOLERANCE[task.kind];
+  if (task.kind === "temperature") return Math.abs(a - b) <= tolerance;
+  const base = Math.max(Math.abs(a), Math.abs(b));
+  return base === 0 || (Math.abs(a - b) / base) * 100 <= tolerance;
+}
+
+// Price and weather only. `second` is null when no second answer was obtained.
+// Statuses with a value: single, confirmed, second_only.
+// Statuses without one: disagreement, unverified.
+export function decide(task, firstAnswer, second, whyNoSecond) {
+  const a = assess(task, firstAnswer);
+  if (a.clean) return { status: "single", value: a.value, note: "one complete answer, in range" };
+  if (firstAnswer.conflict) return { status: "disagreement", value: null, note: a.problems.join("; ") };
+  const why = a.problems.join("; ");
+  if (!second) return { status: "unverified", value: null, note: `${why}; no second answer: ${whyNoSecond}` };
+  const b = assess(task, second);
+  if (second.conflict) return { status: "disagreement", value: null, note: `${why}; the second answer: ${b.problems.join("; ")}` };
+  // Any readable pair that differs is a disagreement, even if one is out of range.
+  if (a.value !== null && b.value !== null && !agree(task, a.value, b.value)) {
+    return { status: "disagreement", value: null, note: `first answer ${a.value}, second answer ${b.value}` };
+  }
+  if (!b.usable) return { status: "unverified", value: null, note: `${why}; second answer not usable: ${b.problems.join("; ")}` };
+  if (a.value !== null) return { status: "confirmed", value: b.value, note: `first answer (${why}) agrees with the second` };
+  if (!b.clean) return { status: "unverified", value: null, note: `${why}; second answer not complete: ${b.problems.join("; ")}` };
+  return { status: "second_only", value: b.value, note: `first answer unusable (${why}); value is from the second answer alone` };
+}
+
+export function decideText(task, reply) {
+  const a = assess(task, reply);
+  if (reply.conflict) return { status: "disagreement", value: null, note: a.problems.join("; ") };
+  if (!a.usable) return { status: "unverified", value: null, note: a.problems.join("; ") };
+  if (!a.clean) return { status: "partial", value: a.value, note: "PARTIAL: only part of the question was answered" };
+  return { status: "single", value: a.value, note: "one complete answer" };
+}

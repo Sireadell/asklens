@@ -1,0 +1,26 @@
+{
+  "result": {
+    "miner_id": "openai",
+    "miner_name": "openai",
+    "endpoint": "/chat",
+    "result": {
+      "temperature_c": 15
+    },
+    "result_shape": "intent",
+    "format_version": 1,
+    "field_status": {
+      "temperature_c": "ok"
+    },
+    "cost_usd": 0,
+    "duration_ms": 640,
+    "timestamp": "2026-11-27T20:02:52.377447245Z",
+    "intent": "WEATHER_CHECK_TEMPERATURE",
+    "intent_version": 1,
+    "signal_hash": "0x338040359bf792af183940a7e7cecee7623b46d5e43f79c82175d31b51505ea4",
+    "warnings": [
+      "no miner could answer this, so it was answered by a general model"
+    ],
+    "delivery": "last_resort"
+  },
+  "receipt": null
+}

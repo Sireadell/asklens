@@ -1,0 +1,151 @@
+// One task, start to finish: reserve money, buy, judge, buy a second answer if
+// needed, write down what was found.
+
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { decide, decideText, assess } from "./check.mjs";
+import { openLedger, writeAtomic, utcDay, dollars } from "./ledger.mjs";
+import { askTelegraph, listMiners, chooseSecondMiners, AUTO_HOLD_MICROS } from "./telegraph.mjs";
+import { reportSpend } from "./board.mjs";
+
+// Schedulers fire a little early or late; this much is forgiven.
+const EARLY_MS = 30_000;
+
+export function dueIn(task, lastRun, now) {
+  if (!lastRun) return 0;
+  const left = Date.parse(lastRun) + task.intervalMs - now.getTime() - EARLY_MS;
+  return Number.isFinite(left) && left > 0 ? left : 0;
+}
+
+export async function runTask(task, config, deps) {
+  const { dir, key, env = process.env, fetchFn = fetch, clock = () => new Date(), force = false } = deps;
+  const ledger = openLedger(dir);
+  const last = ledger.read().lastRun[task.name];
+  if (!force && dueIn(task, last, clock())) return { task: task.name, outcome: "not_due" };
+  if (!key) return { task: task.name, outcome: "error", note: "No key. Set TELEGRAPH_API_KEY to an Anjoman API key." };
+
+  const purchases = [];
+  const warnings = [];
+
+  // Reserves, buys and settles one answer.
+  async function buy(kind, holdMicros, miner) {
+    const now = clock();
+    const hold = await ledger.reserve({
+      task: task.name, kind, intent: task.intentName, holdMicros,
+      capMicros: config.capMicros, budgetMicros: task.budgetMicros, now,
+    });
+    if (!hold.ok) return { refused: hold.reason };
+    let reply;
+    try {
+      reply = await askTelegraph({ query: task.question, intent: task.intentId, params: task.params, miner: miner?.id, key, fetchFn });
+    } catch (err) {
+      const status = err.billed === false ? "released" : "unconfirmed";
+      await ledger.settle(hold.id, { status, miner: miner?.name });
+      if (status === "unconfirmed") warnings.push(`Billing unknown for one request, so ${dollars(holdMicros)} stays counted against today's limits.`);
+      return { error: err.message, released: status === "released" };
+    }
+    reply.miner ??= miner?.name ?? null;
+    const known = reply.chargedMicros !== null;
+    await ledger.settle(hold.id, { status: known ? "charged" : "unconfirmed", chargedMicros: reply.chargedMicros, miner: reply.miner, receiptHash: reply.receiptHash });
+    if (!known) warnings.push(`The reply gave no price, so ${dollars(holdMicros)} stays counted against today's limits.`);
+    purchases.push({ kind, miner: reply.miner, chargedMicros: reply.chargedMicros, receiptHash: reply.receiptHash });
+    if (known && reply.chargedMicros > 0) {
+      const sent = await reportSpend({
+        dir, env, fetchFn, task: task.name, intent: task.intentName, miner: reply.miner,
+        chargedMicros: reply.chargedMicros, receiptHash: reply.receiptHash, at: now.toISOString(),
+      });
+      if (sent.error) warnings.push(`Spend board not updated: ${sent.error}.`);
+    }
+    return { reply };
+  }
+
+  const one = await buy("first", AUTO_HOLD_MICROS);
+  if (one.refused) return { task: task.name, outcome: "refused", note: one.refused };
+  if (one.error) return finish({ status: "failed", value: null, note: one.error }, [], warnings);
+
+  const answers = [one.reply];
+  let verdict;
+  if (task.kind === "text") verdict = decideText(task, one.reply);
+  else if (assess(task, one.reply).clean || one.reply.conflict) verdict = decide(task, one.reply, null, "not needed");
+  else {
+    let second = null;
+    let why = "no other ranked miner is available";
+    try {
+      const candidates = chooseSecondMiners(await listMiners(fetchFn), task.intentId, one.reply.minerIds);
+      // A second try only happens when the first miner refused and billed nothing.
+      for (const miner of candidates.slice(0, 2)) {
+        const two = await buy("second", miner.priceMicros, miner);
+        if (two.reply) {
+          second = two.reply;
+          break;
+        }
+        why = two.refused ? `refused by the ${two.refused}` : two.error;
+        if (!two.released) break;
+      }
+    } catch (err) {
+      why = err.message;
+    }
+    if (second) answers.push(second);
+    verdict = decide(task, one.reply, second, why);
+  }
+  return finish(verdict, answers, warnings);
+
+  function finish(verdict, got, warned) {
+    const result = {
+      task: task.name,
+      intent: task.intentName,
+      question: task.question,
+      status: verdict.status,
+      value: verdict.value,
+      unit: task.kind === "price" ? "USD" : task.kind === "temperature" ? "C" : undefined,
+      note: verdict.note,
+      at: clock().toISOString(),
+      interval_ms: task.intervalMs,
+      answers: got.map((r) => ({
+        miner: r.miner,
+        status: r.status,
+        value: task.kind === "text" ? undefined : assess(task, r).value,
+        receipt_hash: r.receiptHash,
+        cost_usd: r.chargedMicros === null ? null : r.chargedMicros / 1e6,
+      })),
+    };
+    saveLatest(dir, result);
+    return { task: task.name, outcome: "bought", result, purchases, warnings: warned, day: utcDay(clock()) };
+  }
+}
+
+export function readLatest(dir) {
+  try {
+    return JSON.parse(readFileSync(join(dir, "latest.json"), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function saveLatest(dir, result) {
+  mkdirSync(dir, { recursive: true });
+  writeAtomic(join(dir, "latest.json"), `${JSON.stringify({ ...readLatest(dir), [result.task]: result }, null, 2)}\n`);
+}
+
+const NO_VALUE_LABEL = {
+  disagreement: "DISAGREEMENT, do not use",
+  unverified: "UNVERIFIED, do not use",
+  failed: "FAILED, no answer",
+};
+
+// The text the agent reads. Answers come from outside, so they are flattened to
+// one line each and marked as data.
+export function describe(result, now = new Date()) {
+  const ageMs = now.getTime() - Date.parse(result.at);
+  const age = ageMs < 3_600_000 ? `${Math.max(0, Math.round(ageMs / 60_000))} min` : `${(ageMs / 3_600_000).toFixed(1)} h`;
+  const stale = result.interval_ms && ageMs > result.interval_ms * 2 ? ", STALE" : "";
+  const flat = (v) => String(v).replace(/\s+/g, " ").slice(0, 600);
+  const head = `${result.task} (${result.intent}, ${age} old${stale})`;
+  const body = NO_VALUE_LABEL[result.status]
+    ? `${NO_VALUE_LABEL[result.status]}: ${flat(result.note)}`
+    : `${result.status}: ${result.unit ? `${result.value} ${result.unit}` : `answer data: "${flat(result.value)}"`}`;
+  const proof = (result.answers ?? [])
+    .map((a) => `${a.miner ?? "unknown miner"}${a.cost_usd === null ? "" : ` $${a.cost_usd}`}${a.receipt_hash ? ` receipt ${a.receipt_hash}` : ""}`)
+    .join("; ");
+  return `${head}\n  ${body}${proof ? `\n  bought from: ${flat(proof)}` : ""}`;
+}
