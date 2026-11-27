@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AskLens | Agent spend board</title>
+<link rel="stylesheet" href="/styles.css" />
+<link rel="stylesheet" href="/spend.css" />
+</head>
+<body>
+<nav class="topnav"><div class="spend-wrap topnav-row">
+  <a class="brand" href="/">AskLens</a>
+  <a class="pill" href="/connect.html">Try AskLens</a>
+</div></nav>
+
+<header class="spend-head"><div class="spend-wrap">
+  <h1>Agent spend board</h1>
+  <p>What agents bought from Telegraph miners. A purchase counts once Telegraph's public record confirms it.</p>
+</div></header>
+
+<main class="spend-wrap">
+  <p id="state" class="state" role="status">Loading purchases.</p>
+
+  <div id="board" hidden>
+    <section class="totals" aria-label="Totals">
+      <div class="total" id="total-outside"></div>
+      <div class="total" id="total-ours"></div>
+    </section>
+
+    <section>
+      <h2>Ranked by verified spend</h2>
+      <div id="installs"></div>
+    </section>
+
+    <section>
+      <h2>Recent purchases</h2>
+      <div id="recent"></div>
+    </section>
+  </div>
+
+  <section class="how">
+    <h2>What verified means</h2>
+    <p>The receipt is in a block Telegraph published, the amount and intent match it, and the purchase was reported before that block came out. Telegraph publishes a block every few hours, so a new purchase waits until then.</p>
+    <p><strong>Ours</strong> marks installs and wallets run by the AskLens team. <strong>Outside</strong> is everyone else, as reported by the install.</p>
+    <p>Task text is written by the reporting install. The same data is at <a href="/api/spend">/api/spend</a>.</p>
+  </section>
+</main>
+
+<script src="/spend.js"></script>
+</body>
+</html>

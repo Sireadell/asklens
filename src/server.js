@@ -18,6 +18,7 @@ import { assessWalletForSnap } from "./snap-wallet.js";
 import { createSnapRequestGuard } from "./snap-guard.js";
 import { createSnapWalletSafetyHandler } from "./snap-route.js";
 import { allowCrossSiteChecks, createClipguardHandler, createClipguardWalletHandler } from "./clipguard-route.js";
+import { mountSpendBoard } from "./spend-route.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -232,6 +233,8 @@ app.get("/api/health", (_req, res) => {
 
 loadStats();
 initPayments();
+// The spend board. Purchases paid by this app's own wallet are always ours.
+mountSpendBoard(app, { ourWallets: [getPayerAddress()] });
 // Start the first on-chain read now, so the page has it by the first visit.
 getOnchainUsage(getPayerAddress(), { waitMs: 0 });
 app.listen(config.port, () => {
