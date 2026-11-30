@@ -1,6 +1,9 @@
 {
   "note": "Scripted runs paid from the AskLens wallet. They are kept out of the everyday-use count. Each one names the file that proves it. Times are UTC.",
-  "recipient": "0x5a2324aA18613FAD4e44bDF0d6c73Ec1f6D87ff8",
+  "recipients": [
+    "0x5a2324aA18613FAD4e44bDF0d6c73Ec1f6D87ff8",
+    "0xC0A3FB6d3F1f4B54617d29ffbdA4663Af5F96e2e"
+  ],
   "launchedAt": "2026-09-07T21:59:00Z",
   "runs": [
     {
@@ -20,6 +23,12 @@
       "from": "2026-09-12T17:00:00Z",
       "to": "2026-09-12T18:59:59Z",
       "source": "load-test-500.js, load-test-500.log"
+    },
+    {
+      "label": "Owner test: one live check after a deploy",
+      "from": "2026-11-30T12:38:40Z",
+      "to": "2026-11-30T12:39:00Z",
+      "source": "evidence/live-check-2026-11-30.json"
     }
   ]
 }

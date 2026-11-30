@@ -36,11 +36,12 @@ test("an hour just under the burst line still counts as everyday use", () => {
 test("the committed scripted-runs record names a proof for every run", () => {
   const rules = readScriptedRuns();
   assert.ok(rules.launchedAt);
+  assert.ok(rules.recipients.length >= 2);
   assert.ok(rules.runs.length >= 3);
   for (const r of rules.runs) assert.ok(r.source && r.from < r.to, r.label);
 });
 
-test("payments are read across pages and only USDC to the registry counts", async () => {
+test("payments are read across pages and only USDC to a listed payment address counts", async () => {
   const pages = [
     { items: [
       { token: { symbol: "USDC" }, to: { hash: "0xREG" }, timestamp: "2026-09-20T01:00:00Z", transaction_hash: "0x1" },
@@ -49,12 +50,13 @@ test("payments are read across pages and only USDC to the registry counts", asyn
     { items: [
       { token: { symbol: "USDC" }, to: { hash: "0xOTHER" }, timestamp: "2026-09-19T01:00:00Z", transaction_hash: "0x3" },
       { token: { symbol: "USDC" }, to: { hash: "0xreg" }, timestamp: "2026-09-19T02:00:00Z", transaction_hash: "0x4" },
+      { token: { symbol: "USDC" }, to: { hash: "0xNEW" }, timestamp: "2026-09-19T01:30:00Z", transaction_hash: "0x5" },
     ], next_page_params: null },
   ];
   const urls = [];
   const fetchImpl = async (url) => { urls.push(url); return new Response(JSON.stringify(pages[urls.length - 1])); };
-  const got = await fetchPayments("0xW", { fetchImpl, recipient: "0xReg" });
-  assert.deepEqual(got.map((p) => p.tx), ["0x1", "0x4"]);
+  const got = await fetchPayments("0xW", { fetchImpl, recipients: ["0xReg", "0xnew"] });
+  assert.deepEqual(got.map((p) => p.tx), ["0x1", "0x4", "0x5"]);
   assert.match(urls[1], /block_number=5&index=1/);
 });
 

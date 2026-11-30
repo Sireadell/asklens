@@ -1,0 +1,27 @@
+{
+  "note": "One check made by the builder against the live site to confirm it still paid and answered after a deploy. Not user traffic.",
+  "payer": "0xA8Ae7deF7692C81a0Cb8Cd8eD55B60a56e417076",
+  "response": {
+    "question": "What is the current Bitcoin price in USD?",
+    "answer": null,
+    "raw": {
+      "price_usd": 59313.14
+    },
+    "intent": "CRYPTO_PRICE_USD",
+    "intentLabel": "CRYPTO_PRICE_USD",
+    "reasoning": "The user is asking for the price of Bitcoin in USD, which directly maps to the CRYPTO_PRICE_USD intent. The Bitstamp Spot Price miner has an endpoint that serves this intent. The 'venue' parameter is set to 'bitstamp' as per the miner's name and common knowledge for crypto prices, and the 'pair' parameter is set to 'BTC-USD' based on the user's question about Bitcoin and USD.",
+    "minerId": "32005",
+    "minerName": "Bitstamp Spot Price",
+    "ourMiner": false,
+    "endpoint": "/query",
+    "confidence": null,
+    "costUsd": 0.01,
+    "durationMs": 279,
+    "signalHash": "0x1d4accc0556a2436ddf2290b1a4aab2c9649698a838463039f769ea7fa466e4c",
+    "warnings": [
+      "The response does not include: What is the current Bitcoin price in USD?"
+    ],
+    "paymentTx": "0xedce637ffb0a44b3f877131e790d6ef7bbfb234a96d72678c2409832cb11d63c",
+    "timestamp": "2026-11-30T12:38:52.169619825Z"
+  }
+}

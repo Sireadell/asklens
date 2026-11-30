@@ -1,7 +1,7 @@
 // AskLens's usage, read from the chain instead of from a local file.
 //
-// Every request AskLens makes is paid in test USDC from one wallet to the
-// Telegraph registry contract, so the wallet's transfer history is a count
+// Every request this site makes is paid in test USDC from one wallet to a
+// Telegraph payment address, so the wallet's transfer history is a count
 // that survives redeploys and that anyone can check on Blockscout. The local
 // counter in stats.js was wiped on every deploy, and it was seeded with a
 // 720-request scripted verification run, so it could not tell a judge how
@@ -33,7 +33,8 @@ export function readScriptedRuns() {
 }
 
 // Outgoing USDC transfers from the paying wallet, newest first.
-export async function fetchPayments(wallet, { fetchImpl = globalThis.fetch, recipient } = {}) {
+export async function fetchPayments(wallet, { fetchImpl = globalThis.fetch, recipients } = {}) {
+  const wanted = recipients?.length ? new Set(recipients.map((r) => r.toLowerCase())) : null;
   const base = `${BLOCKSCOUT}/addresses/${wallet}/token-transfers?type=ERC-20&filter=from`;
   const payments = [];
   let url = base;
@@ -43,7 +44,7 @@ export async function fetchPayments(wallet, { fetchImpl = globalThis.fetch, reci
     const body = await res.json();
     for (const t of body.items ?? []) {
       if (t.token?.symbol !== "USDC") continue;
-      if (recipient && t.to?.hash?.toLowerCase() !== recipient.toLowerCase()) continue;
+      if (wanted && !wanted.has(t.to?.hash?.toLowerCase())) continue;
       payments.push({ at: t.timestamp, tx: t.transaction_hash });
     }
     url = body.next_page_params ? `${base}&${new URLSearchParams(body.next_page_params)}` : null;
@@ -93,7 +94,7 @@ let inFlight = null;
 
 async function refresh(wallet, opts) {
   const rules = readScriptedRuns();
-  const payments = await fetchPayments(wallet, { ...opts, recipient: rules.recipient });
+  const payments = await fetchPayments(wallet, { ...opts, recipients: rules.recipients });
   const at = Date.now();
   const value = {
     wallet,
