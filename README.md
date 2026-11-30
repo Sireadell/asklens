@@ -27,10 +27,18 @@ Here is how the investment watch it ships with behaves:
    within 1%. If they don't, the agent is told there is no usable price.
 3. If the price has moved 3% since the last alert, the job prints an `ALERT`
    line and straight away buys a news search asking what explains the move.
-4. Every purchase has to fit two limits: a daily cap for the whole skill and a
+   The question starts with what moved: the coin, the size of the move, and
+   the old and new price.
+4. The search answer is checked too. It is marked doubtful, "do not report as
+   a finding", if it says it found nothing, never mentions Bitcoin or BTC, only
+   describes a move in the opposite direction, or gives no ordinary web page
+   about Bitcoin as a source. Links meant for programs, such as `/api/`
+   addresses, don't count as sources. If the search fails or its answer is not
+   accepted, the skill asks one other miner by name, within the same budget.
+5. Every purchase has to fit two limits: a daily cap for the whole skill and a
    daily budget for each task. The money is set aside before the request goes
    out, so two jobs firing at once can't both spend the same room.
-5. Each paid answer is written down with the miner, the price and the
+6. Each paid answer is written down with the miner, the price and the
    Telegraph receipt hash.
 
 A second task in the same watch searches every 6 hours for exchange hacks,
@@ -70,10 +78,23 @@ Receipts Telegraph returned for the paid answers:
 | Bitcoin price, scheduled, the one that raised the alert | `0x50e006c265e0f54bd1ef4f073cb2311406e0f76bf54bc2f8168ff2c839c0bd5a` |
 | News search, run by hand | `0xbc40e27b87ed3be2ceff24712fb8351696388aeea9810376044c34856c46fe02` |
 
-To be clear about the follow-up: the alert and the automatic start of the
-search both worked, but no automatic follow-up has finished with an answer yet.
-An earlier scheduled search timed out the same way. The only search that
-answered was the one run by hand.
+In this first run the alert and the automatic start of the search worked, but
+the follow-up itself timed out. An earlier scheduled search timed out the same
+way.
+
+### Later runs the same day
+
+Both used the same test settings (every 2 minutes, 0.02%).
+
+| Run | What happened | Receipts |
+|---|---|---|
+| Inside OpenClaw 2026.11.12 | A price alert fired and the automatic follow-up search was answered, $0.02. Its source links turned out to have nothing to do with the question. That is why the source checks were added; the link check was written after this run | `0x68896b058ab8b27c5d5827c213de76f28c43fb0a5c14b2d6e055b99eaaca1085` |
+| The skill run directly with Node, not inside OpenClaw | A -0.03% alert fired. The first search answer was off the subject and was not accepted, so a second miner was asked and its answer was accepted, $0.01 each | `0x4cb410b578b90041f5ad4c644945a138eeb456a137f64be57e074cfc811fbe43`, `0xd728e3123b530f1d64c8b412e269655b818342489d3b47257cf41cace6647d0c` |
+
+The accepted answer in the Node run said no news explained the move, and its
+sources included an older prediction article and general pages. The rule that
+marks a "found nothing" answer as doubtful was added after that run and has
+only been checked by tests, not seen live.
 
 ### Try it
 
@@ -100,7 +121,7 @@ node scripts/buy.mjs schedule       # prints the OpenClaw job commands to run
 
 `run --due` buys the price and the exchange-incidents search. The first price
 sets the starting point, so an alert needs a later run. Each request can hold
-up to $0.26 while it runs; in the live test the paid answers were billed $0.01
+up to $0.26 while it runs; in the live runs the paid answers were billed $0.01
 and $0.02. [`openclaw-skill/SKILL.md`](openclaw-skill/SKILL.md) has the full
 setup, the alert rules and every limit.
 
@@ -123,15 +144,18 @@ went up.
 
 ### What is not done yet
 
-- **No automatic follow-up has finished end to end.** The one in the live
-  test timed out.
+- **The search checks cannot tell whether an answer is true.** They catch an
+  answer that says it found nothing, is off the subject, runs against the
+  move, or has no web page about the subject. They cannot tell whether a
+  source is recent or really supports the answer.
 - **Alerts have not reached a chat yet.** OpenClaw can send a job's output to
   a chat, but only once a chat channel is set up. None was connected in the
   test, so alerts were seen in OpenClaw's run history.
-- **The second-answer check did not come up live.** All three price answers
-  passed first time. It is covered by the tests only.
-- **Search answers are not cross-checked.** The live one was generic and said
-  Bitcoin was rising right after a small fall.
+- **The second price answer did not come up live.** All three price answers
+  passed first time. It is covered by the tests only. A second search answer
+  did come up once, in the Node run.
+- **Search answers are not cross-checked.** One accepted answer is used; two
+  answers are never compared with each other.
 - **Word alerts can't read negation.** "No exchange was hacked" still matches
   "hacked". The skill tells the agent a word match is a reason to read the
   answer, not proof.
@@ -140,7 +164,8 @@ went up.
   all buying until the next UTC day.
 - **A refused purchase shows as a failed job in OpenClaw**, because the script
   exits with code 3 when a limit says no.
-- **Only tested with OpenClaw's automation jobs.** Not tested on Hermes or on
+- **Only tested with OpenClaw's automation jobs and by running the script
+  directly with Node.** Not tried on Hermes or on
   OpenClaw's older heartbeat tasks. Not listed on ClawHub, and nobody outside
   has used it yet.
 - **Testnet only**, like all Telegraph payments today.
@@ -315,15 +340,16 @@ reason.
 - AskLens MCP has a simple `check_this` action for a link, wallet address, or
   transaction hash. The specialist link, wallet, and token-contract actions
   remain available when an AI needs a specific check.
-- AskLens Buyer's four receipt hashes from the 30 November live test are
-  listed above.
+- AskLens Buyer's seven receipt hashes from the 30 November live runs are
+  listed above. They have not yet been matched against Telegraph's public
+  record of paid calls.
 - The builder of AskLens also runs two Telegraph miners, TxLens (ID 9002) and
   Telegraph Sentinel (ID 94217603). ClipGuard calls them by ID for wallet and
   token checks, as explained above. AskLens Buyer's code does not name,
   prefer or exclude either of them: Telegraph's router picks the first miner,
   and a second answer goes to the best-ranked eligible miner on Telegraph's
   public list, which could be one of these two like any other.
-- The app's 157 tests pass with `npm test`, and the skill's 67 tests pass
+- The app's 157 tests pass with `npm test`, and the skill's 77 tests pass
   with `node --test "test/*.test.mjs"` in `openclaw-skill`.
 
 ## Run it locally
@@ -366,8 +392,7 @@ For ClipGuard, the Snap and the MCP, the priority is clear results, complete
 supporting proof, fast rechecks, and honest caution whenever Telegraph does not
 return enough evidence to call something safe.
 
-For AskLens Buyer, the next steps are an automatic follow-up that finishes with
-an answer, and alerts delivered to a chat.
+For AskLens Buyer, the next step is alerts delivered to a chat.
 
 ## Network
 

@@ -12,9 +12,18 @@ full $0.26 counted for the rest of the UTC day.
 Alert rules:
   prices and temperatures   alert_change_pct, alert_above, alert_below
   search and questions      alert_words (comma separated)
-then: names the task to buy when a rule fires. only_on_alert: yes keeps that
-task off the schedule. A word match means "read this answer", not that anything
-is confirmed.
+then: names the task to buy when a rule fires. Its question starts with what
+moved. only_on_alert: yes keeps that task off the schedule. A word match means
+"read this answer", not that anything is confirmed.
+
+Search checks:
+  must_mention       an answer that mentions none of these words is doubtful
+  require_source     yes: an answer with no ordinary web page about the
+                     subject is doubtful
+An answer that says it found nothing is doubtful too, and so is a follow-up
+that only describes the opposite direction to the move. If an answer is not accepted, one other
+miner is asked, within the same limits. These checks cannot tell whether an
+answer is true or whether a source really supports it.
 -->
 
 daily_cap_usd: 1.50
