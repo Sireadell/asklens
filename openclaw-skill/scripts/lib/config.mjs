@@ -86,12 +86,16 @@ function buildTask(raw) {
   if (tolerance !== undefined && tolerance < 0) throw new ConfigError(`Task "${name}": tolerance cannot be negative.`);
 
   const isText = intent.kind === "text";
-  const wrong = (isText ? ["alert_change_pct", "alert_above", "alert_below"] : ["alert_words"]).find((k) => raw[k] !== undefined);
+  const wrong = (isText ? ["alert_change_pct", "alert_above", "alert_below"] : ["alert_words", "must_mention", "require_source"]).find((k) => raw[k] !== undefined);
   if (wrong) throw new ConfigError(`Task "${name}": ${wrong} does not apply to ${intentName}.`);
   const alertChangePct = optionalNumber(raw, "alert_change_pct", name);
   if (alertChangePct !== undefined && !(alertChangePct > 0)) throw new ConfigError(`Task "${name}": alert_change_pct must be above zero.`);
   const alertWords = String(raw.alert_words ?? "").split(",").map((w) => w.trim()).filter(Boolean);
   if (raw.alert_words !== undefined && !alertWords.length) throw new ConfigError(`Task "${name}": alert_words is empty.`);
+  const mustMention = String(raw.must_mention ?? "").split(",").map((w) => w.trim()).filter(Boolean);
+  if (raw.must_mention !== undefined && !mustMention.length) throw new ConfigError(`Task "${name}": must_mention is empty.`);
+  const source = String(raw.require_source ?? "no").toLowerCase();
+  if (!["yes", "no"].includes(source)) throw new ConfigError(`Task "${name}": require_source must be yes or no.`);
   const only = String(raw.only_on_alert ?? "no").toLowerCase();
   if (!["yes", "no"].includes(only)) throw new ConfigError(`Task "${name}": only_on_alert must be yes or no.`);
 
@@ -100,6 +104,8 @@ function buildTask(raw) {
     alertAbove: optionalNumber(raw, "alert_above", name),
     alertBelow: optionalNumber(raw, "alert_below", name),
     alertWords,
+    mustMention,
+    requireSource: source === "yes",
     then: String(raw.then ?? "").trim() || undefined,
     onlyOnAlert: only === "yes",
     name,

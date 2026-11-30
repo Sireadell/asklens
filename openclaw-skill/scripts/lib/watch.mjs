@@ -18,6 +18,7 @@ function numbers(task, result, previous) {
   if (!Number.isFinite(value)) return { reasons: [], next: previous };
   const unit = result.unit ?? "";
   const reasons = [];
+  let direction;
   // The baseline only moves when an alert is raised, so slow drift adds up.
   let base = previous?.base;
   if (task.alertChangePct !== undefined && base !== undefined && base !== 0) {
@@ -25,13 +26,14 @@ function numbers(task, result, previous) {
     if (Math.abs(pct) >= task.alertChangePct) {
       reasons.push(`moved ${pct > 0 ? "+" : ""}${round(pct)}%, from ${base} to ${value} ${unit}`.trim());
       base = value;
+      direction = pct > 0 ? "up" : "down";
     }
   }
   const above = task.alertAbove !== undefined && value > task.alertAbove;
   const below = task.alertBelow !== undefined && value < task.alertBelow;
   if (above && !previous?.above) reasons.push(`is above ${task.alertAbove}: ${value} ${unit}`.trim());
   if (below && !previous?.below) reasons.push(`is below ${task.alertBelow}: ${value} ${unit}`.trim());
-  return { reasons, next: { base: base ?? value, above, below } };
+  return { reasons, direction, next: { base: base ?? value, above, below } };
 }
 
 function words(task, result, previous) {

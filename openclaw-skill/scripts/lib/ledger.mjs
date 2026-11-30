@@ -103,9 +103,9 @@ export function openLedger(dir) {
     watch(task, change) {
       return locked((data) => {
         data.watch ??= {};
-        const { reasons, next } = change(data.watch[task]);
+        const { next, ...found } = change(data.watch[task]);
         if (next !== undefined) data.watch[task] = next;
-        return reasons;
+        return found;
       });
     },
 

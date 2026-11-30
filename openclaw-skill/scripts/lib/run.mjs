@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decide, decideText, assess } from "./check.mjs";
+import { decide, decideText, assess, sourcesOf } from "./check.mjs";
 import { openLedger, writeAtomic, utcDay, dollars } from "./ledger.mjs";
 import { askTelegraph, listMiners, chooseSecondMiners, AUTO_HOLD_MICROS } from "./telegraph.mjs";
 import { reportSpend } from "./board.mjs";
@@ -18,7 +18,9 @@ export function dueIn(task, lastRun, now) {
 }
 
 export async function runTask(task, config, deps) {
-  const { dir, key, env = process.env, fetchFn = fetch, clock = () => new Date(), force = false } = deps;
+  const { dir, key, env = process.env, fetchFn = fetch, clock = () => new Date(), force = false, context } = deps;
+  // A follow-up tells the miner what set it off.
+  const question = context ? `${context.text}. ${task.question}` : task.question;
   const ledger = openLedger(dir);
   const last = ledger.read().lastRun[task.name];
   if (!force && dueIn(task, last, clock())) return { task: task.name, outcome: "not_due" };
@@ -39,7 +41,7 @@ export async function runTask(task, config, deps) {
     if (!hold.ok) return { refused: hold.reason };
     let reply;
     try {
-      reply = await askTelegraph({ query: task.question, intent: task.intentId, params: task.params, miner: miner?.id, key, fetchFn });
+      reply = await askTelegraph({ query: question, intent: task.intentId, params: task.params, miner: miner?.id, key, fetchFn });
     } catch (err) {
       const status = err.billed === false ? "released" : "unconfirmed";
       await ledger.settle(hold.id, { status, miner: miner?.name });
@@ -64,43 +66,73 @@ export async function runTask(task, config, deps) {
     return { reply };
   }
 
-  const one = await buy("first", AUTO_HOLD_MICROS);
-  if (one.refused) return { task: task.name, outcome: "refused", note: one.refused };
-  if (one.error) return finish({ status: "failed", value: null, note: one.error }, [], warnings);
-
-  const answers = [one.reply];
-  let verdict;
-  if (task.kind === "text") verdict = decideText(task, one.reply);
-  else if (assess(task, one.reply).clean || one.reply.conflict) verdict = decide(task, one.reply, null, "not needed");
-  else {
-    let second = null;
+  // Asks other miners by name, within the same limits. A second one is tried
+  // only when the first refused and billed nothing.
+  async function buyOther(usedIds) {
     let why = "no other ranked miner is available";
     try {
-      const candidates = chooseSecondMiners(await listMiners(fetchFn), task.intentId, one.reply.minerIds);
-      // A second try only happens when the first miner refused and billed nothing.
+      const candidates = chooseSecondMiners(await listMiners(fetchFn), task.intentId, usedIds);
       for (const miner of candidates.slice(0, 2)) {
-        const two = await buy("second", miner.priceMicros, miner);
-        if (two.reply) {
-          second = two.reply;
-          break;
-        }
-        why = two.refused ? `refused by the ${two.refused}` : two.error;
-        if (!two.released) break;
+        const got = await buy("second", miner.priceMicros, miner);
+        if (got.reply) return { reply: got.reply };
+        why = got.refused ? `refused by the ${got.refused}` : got.error;
+        if (!got.released) break;
       }
     } catch (err) {
       why = err.message;
     }
+    return { why };
+  }
+
+  const one = await buy("first", AUTO_HOLD_MICROS);
+  if (one.refused) return { task: task.name, outcome: "refused", note: one.refused };
+  if (task.kind === "text") return finishText();
+  if (one.error) return finish({ status: "failed", value: null, note: one.error }, [], warnings);
+
+  const answers = [one.reply];
+  let verdict;
+  if (assess(task, one.reply).clean || one.reply.conflict) verdict = decide(task, one.reply, null, "not needed");
+  else {
+    const { reply: second, why } = await buyOther(one.reply.minerIds);
     if (second) answers.push(second);
-    verdict = decide(task, one.reply, second, why);
+    verdict = decide(task, one.reply, second ?? null, why);
   }
   await Promise.all(reports);
   return finish(verdict, answers, warnings);
+
+  // Search and question answers: if the routed request fails, or its answer
+  // does not pass the checks, one other miner is asked by name.
+  async function finishText() {
+    const got = one.reply ? [one.reply] : [];
+    let verdict = one.reply ? decideText(task, one.reply, context) : { status: "failed", value: null, note: one.error };
+    let used = one.reply;
+    if (!["single", "partial", "disagreement"].includes(verdict.status)) {
+      const before = one.reply ? `the first answer was not accepted (${verdict.note})` : `the routed request failed (${verdict.note})`;
+      const other = await buyOther(one.reply?.minerIds ?? []);
+      if (!other.reply) verdict = { ...verdict, note: `${verdict.note}; no second answer: ${other.why}` };
+      else {
+        got.push(other.reply);
+        const next = decideText(task, other.reply, context);
+        if (["single", "partial"].includes(next.status)) {
+          verdict = { ...next, note: `${before}; this answer is from a second miner` };
+          used = other.reply;
+        } else if (!one.reply) {
+          verdict = { ...next, note: `${before}; second answer: ${next.note}` };
+          used = other.reply;
+        } else verdict = { ...verdict, note: `${verdict.note}; second answer also not accepted: ${next.note}` };
+      }
+    }
+    if (verdict.value !== null && used) verdict.sources = sourcesOf(used.answer);
+    await Promise.all(reports);
+    return finish(verdict, got, warnings);
+  }
 
   function finish(verdict, got, warned) {
     const result = {
       task: task.name,
       intent: task.intentName,
-      question: task.question,
+      question,
+      sources: verdict.sources,
       status: verdict.status,
       value: verdict.value,
       unit: task.kind === "price" ? "USD" : task.kind === "temperature" ? "C" : undefined,
@@ -138,6 +170,7 @@ const NO_VALUE_LABEL = {
   unverified: "UNVERIFIED, do not use",
   failed: "FAILED, no answer",
 };
+const DOUBT_LABEL = "DOUBTFUL, do not report as a finding";
 
 // The text the agent reads. Answers come from outside, so they are flattened to
 // one line each and marked as data.
@@ -147,9 +180,15 @@ export function describe(result, now = new Date()) {
   const stale = result.interval_ms && ageMs > result.interval_ms * 2 ? ", STALE" : "";
   const flat = (v) => String(v).replace(/\s+/g, " ").slice(0, 600);
   const head = `${result.task} (${result.intent}, ${age} old${stale})`;
-  const body = NO_VALUE_LABEL[result.status]
+  const said = () => (result.unit ? `${result.value} ${result.unit}` : `answer data: "${flat(result.value)}"`);
+  let body = NO_VALUE_LABEL[result.status]
     ? `${NO_VALUE_LABEL[result.status]}: ${flat(result.note)}`
-    : `${result.status}: ${result.unit ? `${result.value} ${result.unit}` : `answer data: "${flat(result.value)}"`}`;
+    : result.status === "doubtful"
+      ? `${DOUBT_LABEL}: ${flat(result.note)}\n  ${said()}`
+      : `${result.status}: ${said()}`;
+  if (!result.unit && !NO_VALUE_LABEL[result.status]) {
+    body += result.sources?.length ? `\n  sources: ${flat(result.sources.join(" "))}` : "\n  sources: none given";
+  }
   const proof = (result.answers ?? [])
     .map((a) => `${a.miner ?? "unknown miner"}${a.cost_usd === null ? "" : ` $${a.cost_usd}`}${a.receipt_hash ? ` receipt ${a.receipt_hash}` : ""}`)
     .join("; ");

@@ -143,10 +143,44 @@ export function decide(task, firstAnswer, second, whyNoSecond) {
   return { status: "second_only", value: b.value, note: `first answer unusable (${why}); value is from the second answer alone` };
 }
 
-export function decideText(task, reply) {
+const UP = /\b(rise|rises|rising|rose|rally|rallies|rallied|gain|gains|gained|surge|surges|surged|climb|climbs|climbed|jump|jumps|jumped)\b/i;
+const DOWN = /\b(fall|falls|falling|fell|drop|drops|dropped|decline|declines|declined|slide|slides|slid|slump|slumped|plunge|plunged|sink|sinks|sank)\b/i;
+
+export function hasWord(text, word) {
+  const escaped = word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(String(text).toLowerCase());
+}
+
+// Web links anywhere in the reply, so the reader can open what it rests on.
+export function sourcesOf(answer) {
+  const found = JSON.stringify(answer ?? "").match(/https?:\/\/[^\s"'\\<>()[\]{}]+/g) ?? [];
+  return [...new Set(found.map((u) => u.replace(/[.,;:]+$/, "")))].slice(0, 3);
+}
+
+// Plain checks on a search or question answer. They catch an answer that is off
+// the subject, runs against the move that raised the alert, or names no source
+// when one is required. They cannot tell whether the answer is true.
+export function doubts(task, reply, text, context) {
+  const out = [];
+  if (task.mustMention?.length && !task.mustMention.some((w) => hasWord(text, w))) {
+    out.push(`it never mentions ${task.mustMention.join(" or ")}`);
+  }
+  if (context?.direction) {
+    const [same, opposite] = context.direction === "up" ? [UP, DOWN] : [DOWN, UP];
+    if (opposite.test(text) && !same.test(text)) {
+      out.push(context.direction === "up" ? "it describes a fall, but the value rose" : "it describes a rise, but the value fell");
+    }
+  }
+  if (task.requireSource && !sourcesOf(reply.answer).length) out.push("it gives no source link");
+  return out;
+}
+
+export function decideText(task, reply, context) {
   const a = assess(task, reply);
   if (reply.conflict) return { status: "disagreement", value: null, note: a.problems.join("; ") };
   if (!a.usable) return { status: "unverified", value: null, note: a.problems.join("; ") };
+  const found = doubts(task, reply, a.value, context);
+  if (found.length) return { status: "doubtful", value: a.value, note: found.join("; ") };
   if (!a.clean) return { status: "partial", value: a.value, note: "PARTIAL: only part of the question was answered" };
   return { status: "single", value: a.value, note: "one complete answer" };
 }

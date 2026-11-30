@@ -122,8 +122,8 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
   let code = EXIT.ok;
   let said = false;
   // A follow-up buys at once, inside the same limits, and never starts another.
-  async function handle(task, { force, followUp = false }) {
-    const run = await runTask(task, config, { dir, key, env, fetchFn, clock, force });
+  async function handle(task, { force, followUp = false, context }) {
+    const run = await runTask(task, config, { dir, key, env, fetchFn, clock, force, context });
     if (run.outcome === "not_due") {
       if (!flags.quiet) out(`${task.name}: not due yet.`);
       return;
@@ -140,7 +140,7 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
       said = true;
       return false;
     }
-    const reasons = followUp ? [] : await openLedger(dir).watch(task.name, (previous) => evaluate(task, run.result, previous));
+    const { reasons = [], direction } = followUp ? {} : await openLedger(dir).watch(task.name, (previous) => evaluate(task, run.result, previous));
     const attention = run.warnings.length || !["single", "confirmed", "second_only"].includes(run.result.status);
     if (!flags.quiet || attention || reasons.length || followUp) {
       for (const r of reasons) out(`ALERT ${task.name}: ${r}`);
@@ -151,7 +151,9 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
     if (run.result.status === "failed" && code === EXIT.ok) code = EXIT.error;
     if (reasons.length && task.then) {
       out(`FOLLOW-UP bought because of the alert on ${task.name}:`);
-      return handle(config.tasks.find((t) => t.name === task.then), { force: true, followUp: true });
+      const subject = task.params.symbol ?? task.params.location ?? task.name;
+      const context = { text: `Context: ${subject} ${reasons.join("; ")}`, direction };
+      return handle(config.tasks.find((t) => t.name === task.then), { force: true, followUp: true, context });
     }
   }
   for (const task of tasks) {

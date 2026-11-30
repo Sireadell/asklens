@@ -36,6 +36,7 @@ tasks:
   intent: WEB_SEARCH
   daily_budget_usd: 0.35
   only_on_alert: yes
+  must_mention: bitcoin, btc
   question: "What news in the last 24 hours explains the latest Bitcoin price move?"
 
 - name: exchange-incidents
