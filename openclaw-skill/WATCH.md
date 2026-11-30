@@ -1,0 +1,41 @@
+# Investment watch
+
+<!--
+Watches a price. When it moves enough, the skill buys a search for the reason,
+within the limits below, and tells you. Nothing is traded.
+
+Alert rules:
+  prices and temperatures   alert_change_pct, alert_above, alert_below
+  search and questions      alert_words (comma separated)
+then: names the task to buy when a rule fires. only_on_alert: yes keeps that
+task off the schedule. A word match means "read this answer", not that anything
+is confirmed.
+-->
+
+daily_cap_usd: 1.50
+
+tasks:
+
+- name: btc-watch
+  interval: 30m
+  intent: CRYPTO_PRICE
+  daily_budget_usd: 0.80
+  symbol: BTC
+  min: 1000
+  max: 1000000
+  alert_change_pct: 3
+  then: btc-reason
+
+- name: btc-reason
+  interval: 1h
+  intent: WEB_SEARCH
+  daily_budget_usd: 0.35
+  only_on_alert: yes
+  question: "What news in the last 24 hours explains the latest Bitcoin price move?"
+
+- name: exchange-incidents
+  interval: 6h
+  intent: WEB_SEARCH
+  daily_budget_usd: 0.35
+  question: "Have any major crypto exchanges reported a hack, withdrawal halt or insolvency in the last 24 hours?"
+  alert_words: hacked, halted, suspended, insolvency, exploit

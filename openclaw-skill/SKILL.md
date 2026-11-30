@@ -86,6 +86,20 @@ A job only sees the Gateway's environment. If you set `BOARD_URL` or other optio
 
 **Older OpenClaw with heartbeat tasks:** copy the `tasks:` block and the `daily_cap_usd` line into your workspace `HEARTBEAT.md`, replace each prompt's command with the full path to `buy.mjs`, add `--file` with the full path to that file, and set `ASKLENS_TASKS_FILE` to it. Heartbeat tasks use a model call each time they run. If you later upgrade, `openclaw doctor --fix` moves that file away, so go back to the task file in the data folder and use `schedule`.
 
+## Alerts and follow-ups
+
+`node scripts/buy.mjs init --watch` starts from `WATCH.md`, an investment watch.
+
+| Rule | Fires when |
+|---|---|
+| `alert_change_pct` | A price or temperature has moved this far since the last alert (the first answer sets the starting point) |
+| `alert_above`, `alert_below` | The value crosses the line. It fires again only after it has come back |
+| `alert_words` | A search or question answer mentions a listed word it did not mention last time |
+
+`then: <task>` buys that task at once when a rule fires, within the same daily cap and its own budget. `only_on_alert: yes` keeps a task off the schedule. A follow-up never starts another follow-up.
+
+Only answers that passed their checks can raise an alert. Lines starting `ALERT` are what to tell the user. A word match is a reason to read the answer, not proof that something happened: "no exchange was hacked" also mentions "hacked". Nothing is traded.
+
 ## Spending limits
 
 | Limit | Where | What it does |

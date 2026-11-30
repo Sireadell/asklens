@@ -10,15 +10,19 @@ import { parseTaskFile, ConfigError } from "./lib/config.mjs";
 import { openLedger, spentOn, utcDay, dollars, LedgerError } from "./lib/ledger.mjs";
 import { runTask, readLatest, describe, dueIn } from "./lib/run.mjs";
 import { readKey, AUTO_HOLD_MICROS } from "./lib/telegraph.mjs";
+import { evaluate } from "./lib/watch.mjs";
 
 export const EXIT = { ok: 0, error: 1, usage: 2, refused: 3 };
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const TEMPLATE = resolve(dirname(SCRIPT), "..", "HEARTBEAT.md");
 
+const WATCH_TEMPLATE = resolve(dirname(SCRIPT), "..", "WATCH.md");
+
 const HELP = `Telegraph buyer
 
   node buy.mjs init                      copy the task template to your data folder
+      --watch                            start from the investment watch instead
   node buy.mjs run --task <name>         buy for one task if its interval has passed
   node buy.mjs run --due                 buy for every task that is due
       --force                            ignore the interval (limits still apply)
@@ -39,7 +43,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) words.push(a);
-    else if (["--due", "--force", "--quiet", "--help"].includes(a)) flags[a.slice(2)] = true;
+    else if (["--due", "--force", "--quiet", "--help", "--watch"].includes(a)) flags[a.slice(2)] = true;
     else if (["--task", "--file"].includes(a)) {
       if (argv[i + 1] === undefined) throw new Usage(`${a} needs a value.`);
       flags[a.slice(2)] = argv[++i];
@@ -62,7 +66,7 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
     mkdirSync(dirname(file), { recursive: true });
     if (existsSync(file)) out(`Already there, left as it is: ${file}`);
     else {
-      copyFileSync(TEMPLATE, file);
+      copyFileSync(flags.watch ? WATCH_TEMPLATE : TEMPLATE, file);
       out(`Task file written: ${file}\nEdit the tasks and limits, then run: node "${SCRIPT}" run --due`);
     }
     return EXIT.ok;
@@ -85,7 +89,8 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
     out(`Today (${day}, UTC): ${dollars(spent.total)} of ${dollars(config.capMicros)} daily cap.`);
     for (const t of config.tasks) {
       const wait = dueIn(t, data.lastRun[t.name], clock());
-      out(`  ${t.name}: ${dollars(spent.byTask[t.name] ?? 0)} of ${dollars(t.budgetMicros)}, ${wait ? `due in ${Math.ceil(wait / 60_000)} min` : "due now"}`);
+      const when = t.onlyOnAlert ? "runs only after an alert" : wait ? `due in ${Math.ceil(wait / 60_000)} min` : "due now";
+      out(`  ${t.name}: ${dollars(spent.byTask[t.name] ?? 0)} of ${dollars(t.budgetMicros)}, ${when}`);
     }
     const unsure = data.entries.filter((e) => e.day === day && (e.status === "unconfirmed" || e.status === "reserved")).length;
     if (unsure) out(`${unsure} request(s) with unknown or pending billing are counted at their full hold.`);
@@ -94,7 +99,7 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
 
   if (command === "schedule") {
     const quote = (s) => `'${s.replace(/'/g, "'\\''")}'`;
-    for (const t of config.tasks) {
+    for (const t of config.tasks.filter((x) => !x.onlyOnAlert)) {
       const argvJson = JSON.stringify(["node", SCRIPT, "run", "--task", t.name, "--quiet", "--file", file]);
       const every = t.intervalMs % 60_000 ? `${t.intervalMs / 1_000}s` : `${t.intervalMs / 60_000}m`;
       out(`openclaw automations add --name asklens-${t.name} --every ${every} --command-argv ${quote(argvJson)}`);
@@ -106,7 +111,7 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
   const only = flags.task ?? name;
   if (!only && !flags.due) throw new Usage("Say which task (--task <name>) or --due.");
   if (only && flags.due) throw new Usage("Use --task or --due, not both.");
-  const tasks = only ? config.tasks.filter((t) => t.name === only) : config.tasks;
+  const tasks = only ? config.tasks.filter((t) => t.name === only) : config.tasks.filter((t) => !t.onlyOnAlert);
   if (!tasks.length) throw new Usage(only ? `No task named "${only}" in ${file}.` : `No tasks in ${file}.`);
   for (const t of tasks) {
     const most = Math.min(t.budgetMicros, config.capMicros);
@@ -116,29 +121,41 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
   const key = readKey(env);
   let code = EXIT.ok;
   let said = false;
-  for (const task of tasks) {
-    const run = await runTask(task, config, { dir, key, env, fetchFn, clock, force: flags.force });
+  // A follow-up buys at once, inside the same limits, and never starts another.
+  async function handle(task, { force, followUp = false }) {
+    const run = await runTask(task, config, { dir, key, env, fetchFn, clock, force });
     if (run.outcome === "not_due") {
       if (!flags.quiet) out(`${task.name}: not due yet.`);
-      continue;
+      return;
     }
     if (run.outcome === "refused") {
       out(`REFUSED ${task.name}: ${run.note}. Nothing was bought.`);
       code = Math.max(code, EXIT.refused);
       said = true;
-      continue;
+      return;
     }
     if (run.outcome === "error") {
       out(`ERROR ${task.name}: ${run.note}`);
-      return EXIT.error;
+      code = EXIT.error;
+      said = true;
+      return false;
     }
+    const reasons = followUp ? [] : await openLedger(dir).watch(task.name, (previous) => evaluate(task, run.result, previous));
     const attention = run.warnings.length || !["single", "confirmed", "second_only"].includes(run.result.status);
-    if (!flags.quiet || attention) {
+    if (!flags.quiet || attention || reasons.length || followUp) {
+      for (const r of reasons) out(`ALERT ${task.name}: ${r}`);
       out(describe(run.result, clock()));
       for (const w of run.warnings) out(`  warning: ${w}`);
       said = true;
     }
     if (run.result.status === "failed" && code === EXIT.ok) code = EXIT.error;
+    if (reasons.length && task.then) {
+      out(`FOLLOW-UP bought because of the alert on ${task.name}:`);
+      return handle(config.tasks.find((t) => t.name === task.then), { force: true, followUp: true });
+    }
+  }
+  for (const task of tasks) {
+    if ((await handle(task, { force: flags.force })) === false) break;
   }
   if (flags.quiet && !said) out("NO_REPLY");
   return code;

@@ -99,6 +99,16 @@ export function openLedger(dir) {
       });
     },
 
+    // Compares with what was last seen and saves the new state in one locked step.
+    watch(task, change) {
+      return locked((data) => {
+        data.watch ??= {};
+        const { reasons, next } = change(data.watch[task]);
+        if (next !== undefined) data.watch[task] = next;
+        return reasons;
+      });
+    },
+
     // status: "charged" (amount known), "released" (refused, nothing billed) or
     // "unconfirmed" (billing unknown, so the full reservation stays counted).
     settle(id, { status, chargedMicros, miner, receiptHash }) {

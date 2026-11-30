@@ -85,7 +85,23 @@ function buildTask(raw) {
   const tolerance = optionalNumber(raw, intent.kind === "price" ? "tolerance_pct" : "tolerance_c", name);
   if (tolerance !== undefined && tolerance < 0) throw new ConfigError(`Task "${name}": tolerance cannot be negative.`);
 
+  const isText = intent.kind === "text";
+  const wrong = (isText ? ["alert_change_pct", "alert_above", "alert_below"] : ["alert_words"]).find((k) => raw[k] !== undefined);
+  if (wrong) throw new ConfigError(`Task "${name}": ${wrong} does not apply to ${intentName}.`);
+  const alertChangePct = optionalNumber(raw, "alert_change_pct", name);
+  if (alertChangePct !== undefined && !(alertChangePct > 0)) throw new ConfigError(`Task "${name}": alert_change_pct must be above zero.`);
+  const alertWords = String(raw.alert_words ?? "").split(",").map((w) => w.trim()).filter(Boolean);
+  if (raw.alert_words !== undefined && !alertWords.length) throw new ConfigError(`Task "${name}": alert_words is empty.`);
+  const only = String(raw.only_on_alert ?? "no").toLowerCase();
+  if (!["yes", "no"].includes(only)) throw new ConfigError(`Task "${name}": only_on_alert must be yes or no.`);
+
   return {
+    alertChangePct,
+    alertAbove: optionalNumber(raw, "alert_above", name),
+    alertBelow: optionalNumber(raw, "alert_below", name),
+    alertWords,
+    then: String(raw.then ?? "").trim() || undefined,
+    onlyOnAlert: only === "yes",
     name,
     intentName,
     intentId: intent.id,
@@ -148,6 +164,12 @@ export function parseTaskFile(content, env = process.env) {
   for (const t of tasks) {
     if (names.has(t.name)) throw new ConfigError(`Two tasks are named "${t.name}".`);
     names.add(t.name);
+  }
+  const hasRule = (t) => t.alertChangePct !== undefined || t.alertAbove !== undefined || t.alertBelow !== undefined || t.alertWords.length > 0;
+  for (const t of tasks) {
+    if (t.then === undefined) continue;
+    if (!hasRule(t)) throw new ConfigError(`Task "${t.name}": "then" needs an alert rule on the same task.`);
+    if (t.then === t.name || !names.has(t.then)) throw new ConfigError(`Task "${t.name}": "then" must name another task, got "${t.then}".`);
   }
   return { capMicros, tasks };
 }

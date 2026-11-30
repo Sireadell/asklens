@@ -6,7 +6,8 @@ import { main, EXIT } from "../scripts/buy.mjs";
 import { parseTaskFile, ConfigError } from "../scripts/lib/config.mjs";
 import { tempDir, reply, network, RECEIPT } from "./helpers.mjs";
 
-const template = readFileSync(new URL("../HEARTBEAT.md", import.meta.url), "utf8");
+// A Windows checkout may use CRLF; the edits below match plain newlines.
+const template = readFileSync(new URL("../HEARTBEAT.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 function setup(t, env = {}) {
   const dir = tempDir(t);
