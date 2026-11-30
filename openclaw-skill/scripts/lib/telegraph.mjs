@@ -119,8 +119,9 @@ export function readReply(reply) {
     answer: node.result,
     status: String(f?.status ?? (fields.some((v) => v !== "ok") ? "partial" : "answered")).toLowerCase(),
     // When no miner can answer, the node may hand the question to a general
-    // model. That is a guess, not a bought answer.
-    fallback: Boolean(node.delivery) && node.delivery !== "specialist",
+    // model. That is a guess, not a bought answer. "ranked_fallback" is not
+    // that: it is the next ranked miner answering in place of the first.
+    fallback: Boolean(node.delivery) && !["specialist", "ranked_fallback"].includes(node.delivery),
     conflict: Array.isArray(conflicts) ? conflicts.length > 0 : Boolean(conflicts),
     chargedMicros,
     bills,

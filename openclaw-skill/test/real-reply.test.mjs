@@ -46,3 +46,10 @@ test("a real fallback reply is recognised and not used", () => {
   assert.equal(r.chargedMicros, 0);
   assert.equal(assess(config({ intent: "WEATHER_CHECK" }).tasks[0], r).value, null);
 });
+
+test("an answer from the next ranked miner is a real answer", () => {
+  const node = { miner_id: "20260828", miner_name: "PREFLIGHT Infrastructure Signals", delivery: "ranked_fallback", served_rank: 2, result: { price_usd: 58030.94 }, cost_usd: 0.01 };
+  const r = readReply({ result: node });
+  assert.equal(r.fallback, false);
+  assert.deepEqual(r.answer, { price_usd: 58030.94 });
+});
