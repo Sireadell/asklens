@@ -116,9 +116,10 @@ confirms the receipt, the amount and the intent, and only if the report arrived
 before Telegraph published that record. My own test runs are marked **ours**
 and counted apart from everyone else.
 
-The board page is `/spend.html` when you run AskLens with `npm start`. It is
-not on the live AskLens site yet, and it does not yet keep its rows
-permanently.
+The board is live at
+[asklens-zoox.onrender.com/spend.html](https://asklens-zoox.onrender.com/spend.html).
+It does not yet keep its rows permanently, and it held no reports when it first
+went up.
 
 ### What is not done yet
 
