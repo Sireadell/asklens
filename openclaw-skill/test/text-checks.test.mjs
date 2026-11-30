@@ -28,6 +28,24 @@ test("a source can be required, and links are collected", () => {
   assert.deepEqual(sourcesOf(withLink.answer), ["https://example.com/a"]);
 });
 
+test("program links and results on another subject are not sources", () => {
+  const record = (title, id) => ({
+    metadata: { title, related_identifiers: [{ identifier: `https://journal.example/${id}` }] },
+    links: {
+      self: `https://zenodo.org/api/records/${id}`,
+      access: `https://zenodo.org/records/${id}/access/request`,
+      html: `https://zenodo.org/records/${id}`,
+    },
+  });
+  const task = { kind: "text", mustMention: ["bitcoin"], requireSource: true };
+  const answer = { answer: "Bitcoin rose.", results: [record("Stock prediction with candlesticks", 1)] };
+  assert.deepEqual(sourcesOf(answer, ["bitcoin"]), []);
+  assert.equal(decideText(task, { answer, status: "answered" }).status, "doubtful");
+  answer.results.push(record("Bitcoin after the sell-off", 2));
+  assert.deepEqual(sourcesOf(answer, ["bitcoin"]), ["https://journal.example/2", "https://zenodo.org/records/2"]);
+  assert.deepEqual(sourcesOf({ answer: "See https://example.com/news." }, ["bitcoin"]), ["https://example.com/news"]);
+});
+
 test("the new checks are refused on a price task and read from a search task", () => {
   assert.throws(() => config({ extra: "  must_mention: bitcoin\n" }), ConfigError);
   assert.throws(() => config({ intent: "WEB_SEARCH", extra: "  require_source: maybe\n" }), ConfigError);

@@ -122,7 +122,7 @@ export async function runTask(task, config, deps) {
         } else verdict = { ...verdict, note: `${verdict.note}; second answer also not accepted: ${next.note}` };
       }
     }
-    if (verdict.value !== null && used) verdict.sources = sourcesOf(used.answer);
+    if (verdict.value !== null && used) verdict.sources = sourcesOf(used.answer, task.mustMention);
     await Promise.all(reports);
     return finish(verdict, got, warnings);
   }

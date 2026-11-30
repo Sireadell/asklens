@@ -151,10 +151,46 @@ export function hasWord(text, word) {
   return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(String(text).toLowerCase());
 }
 
-// Web links anywhere in the reply, so the reader can open what it rests on.
-export function sourcesOf(answer) {
-  const found = JSON.stringify(answer ?? "").match(/https?:\/\/[^\s"'\\<>()[\]{}]+/g) ?? [];
-  return [...new Set(found.map((u) => u.replace(/[.,;:]+$/, "")))].slice(0, 3);
+const LINK = /https?:\/\/[^\s"'\\<>()[\]{}]+/g;
+// Addresses meant for programs or buttons, which a reader cannot use as a source.
+const NOT_A_PAGE = /^\/api(\/|$)|\/access\/request|\/request-deletion|\/requests\/?$|\.(png|jpe?g|gif|svg|ico|webp|css|js|zip)$/i;
+const ABOUT_FIELDS = ["title", "description", "snippet", "summary", "content"];
+
+function isPage(link) {
+  try {
+    const url = new URL(link);
+    return !url.hostname.startsWith("api.") && !NOT_A_PAGE.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+// What a result says about itself, if it has a title.
+function about(node) {
+  const parts = [node, node.metadata].filter((p) => p && typeof p === "object");
+  if (!parts.some((p) => typeof p.title === "string" && p.title.trim())) return null;
+  return parts.flatMap((p) => ABOUT_FIELDS.map((f) => p[f]).filter((v) => typeof v === "string")).join(" ");
+}
+
+// Web pages anywhere in the reply, so the reader can open what it rests on. When
+// subject words are given, a link inside a titled result that never mentions them
+// is left out.
+export function sourcesOf(answer, words) {
+  const found = new Set();
+  const walk = (node, heading) => {
+    if (typeof node === "string") {
+      if (words?.length && heading !== null && !words.some((w) => hasWord(heading, w))) return;
+      for (const raw of node.match(LINK) ?? []) {
+        const link = raw.replace(/[.,;:]+$/, "");
+        if (isPage(link)) found.add(link);
+      }
+    } else if (node && typeof node === "object") {
+      const own = Array.isArray(node) ? null : about(node);
+      for (const child of Object.values(node)) walk(child, own ?? heading);
+    }
+  };
+  walk(answer, null);
+  return [...found].slice(0, 3);
 }
 
 // Plain checks on a search or question answer. They catch an answer that is off
@@ -171,7 +207,9 @@ export function doubts(task, reply, text, context) {
       out.push(context.direction === "up" ? "it describes a fall, but the value rose" : "it describes a rise, but the value fell");
     }
   }
-  if (task.requireSource && !sourcesOf(reply.answer).length) out.push("it gives no source link");
+  if (task.requireSource && !sourcesOf(reply.answer, task.mustMention).length) {
+    out.push("it gives no source link about the subject");
+  }
   return out;
 }
 
