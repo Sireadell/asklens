@@ -1,9 +1,10 @@
 // Configuration, read once at startup.
 //
-// The Engine base URL is Telegraph's testnet coordinator. Every /ask call is
-// gated by x402 and costs $0.01 in test USDC, so the signer key below is a
-// TESTNET key holding testnet USDC on Base Sepolia. Never put a mainnet key
-// with real funds here.
+// Asks are paid with an Anjoman API key when TELEGRAPH_API_KEY is set: the
+// Anjoman account pays from its own test balance. Without it, the older x402
+// route on the Engine base URL is used, where every call is signed by
+// EVM_PRIVATE_KEY. That is a TESTNET key holding testnet USDC on Base Sepolia.
+// Never put a mainnet key with real funds here.
 // Loaded by explicit path, not "dotenv/config", because that resolves .env
 // against process.cwd() — which is wrong when this file is imported by a
 // process launched from elsewhere (e.g. the MCP server, started by an editor
@@ -23,6 +24,9 @@ function enabled(value) {
 export const config = {
   port: int(process.env.PORT, 3000),
   engineBaseUrl: (process.env.TELEGRAPH_ENGINE_URL ?? "https://devnode.telegraphprotocol.com/engine").replace(/\/$/, ""),
+  apiKey: process.env.TELEGRAPH_API_KEY?.trim() ?? "",
+  backendUrl: (process.env.TELEGRAPH_API_URL ?? "https://backend.telegraphprotocol.com").replace(/\/$/, ""),
+  paymentsFile: process.env.PAYMENTS_FILE ?? "data/payments.jsonl",
   // Used only to tell a contract address from a wallet address (eth_getCode).
   // A free public endpoint is enough for that single read; no key needed.
   rpcUrls: {

@@ -194,7 +194,7 @@ AskLens needs Node.js 20 or later.
 ```bash
 npm ci
 cp .env.example .env
-# Add a Base Sepolia private key with testnet USDC to .env
+# Add your Anjoman key to .env as TELEGRAPH_API_KEY
 npm start
 ```
 
@@ -223,8 +223,10 @@ something safe.
 
 ## Network
 
-AskLens uses Base Sepolia and testnet USDC, the Telegraph Season I test
-environment. It does not move real money.
+AskLens pays for Telegraph answers with an Anjoman API key
+(`TELEGRAPH_API_KEY`) from a test balance, and keeps each paid miner, amount
+and receipt hash. Without a key it falls back to x402 payments in Base Sepolia
+testnet USDC. It does not move real money.
 
 ## Honest limits
 
