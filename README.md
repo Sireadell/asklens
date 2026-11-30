@@ -253,8 +253,8 @@ Telegraph's router.
 | Holder count | Direct to TxLens | The same category of risk. I did not move a safety-critical signal onto a path I had not proven. |
 | Token price | Telegraph's router (`CRYPTO_PRICE`) | Context only, never changes the verdict, so the router's own reliability is an acceptable risk here. |
 
-I also looked for two more signals a token check could use, and neither made
-it in:
+I also looked at another signal a token check could use, and it did not make
+it in.
 
 **Total value locked, dropped.** I asked the router for USDC's TVL by contract
 address on 2026-09-08. It answered with confidence 1 and no visible error, and
@@ -262,16 +262,6 @@ the number it returned was Ethereum's TVL, labelled `token_symbol: "ETH"`, not
 USDC's. A router that fails is a nuisance. A router that answers the wrong
 question with full confidence is worse, since it looks exactly like a correct
 answer. I am not shipping a signal that can do that.
-
-**Honeypot detection, not available at all.** Exactly one miner on the live
-network claims this, TrustGate (registered id 8421), described as detecting
-"honeypot patterns, wash trading, holder concentration." Telegraph lists it as
-active and scored it as recently as this morning, ranked 12th on
-`FRAUD_DETECTION`. Its declared endpoint, and the one in its own published
-spec, both return HTTP 404. It is being ranked and shown as available while
-unable to answer a single request. I checked my own reachability against it
-in the same minute with Sentinel, which answered normally, so this is
-TrustGate's outage, not mine.
 
 **The router itself, retested same-day.** On 2026-09-08 I ran the price and
 TVL calls above seven times through automatic routing. Two succeeded quickly.
