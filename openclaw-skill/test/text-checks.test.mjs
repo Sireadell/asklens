@@ -46,6 +46,16 @@ test("program links and results on another subject are not sources", () => {
   assert.deepEqual(sourcesOf({ answer: "See https://example.com/news." }, ["bitcoin"]), ["https://example.com/news"]);
 });
 
+test("an answer that found nothing is not a finding, but a plain no is", () => {
+  const task = { kind: "text" };
+  const status = (text) => decideText(task, answered(text)).status;
+  assert.equal(status("No news from the last 24 hours explains the latest Bitcoin price move, as the provided sources contain no information."), "doubtful");
+  assert.equal(status("The search results do not mention any recent Bitcoin news."), "doubtful");
+  assert.equal(status("I couldn't find a reason for the move."), "doubtful");
+  assert.equal(status("No major exchange reported a hack or withdrawal halt in the last 24 hours."), "single");
+  assert.equal(status("Bitcoin fell after large sales, though analysts could not identify one seller."), "single");
+});
+
 test("the new checks are refused on a price task and read from a search task", () => {
   assert.throws(() => config({ extra: "  must_mention: bitcoin\n" }), ConfigError);
   assert.throws(() => config({ intent: "WEB_SEARCH", extra: "  require_source: maybe\n" }), ConfigError);

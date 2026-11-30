@@ -193,11 +193,22 @@ export function sourcesOf(answer, words) {
   return [...found].slice(0, 3);
 }
 
-// Plain checks on a search or question answer. They catch an answer that is off
-// the subject, runs against the move that raised the alert, or names no source
-// when one is required. They cannot tell whether the answer is true.
+// An answer that says it found nothing. "No exchange reported a hack" is a real
+// answer to a question and is not matched.
+const FOUND_NOTHING = [
+  /^\W*no (news|information|sources?|results?)\b[^.]{0,100}\bexplains?\b/i,
+  /\b(sources|results|articles|context)\b[^.]{0,80}\b(contains?|includes?|provides?|offers?|gives?|mentions?) no\b/i,
+  /\b(sources|results|articles|context)\b[^.]{0,80}\b(do|does) not (contain|include|provide|mention|explain)\b/i,
+  /^\W*(i |we )?(could not|couldn't|cannot|can't|unable to) (find|determine|identify)\b/i,
+];
+
+// Plain checks on a search or question answer. They catch an answer that says it
+// found nothing, is off the subject, runs against the move that raised the
+// alert, or names no source when one is required. They cannot tell whether the
+// answer is true.
 export function doubts(task, reply, text, context) {
   const out = [];
+  if (FOUND_NOTHING.some((p) => p.test(text))) out.push("it says it found nothing");
   if (task.mustMention?.length && !task.mustMention.some((w) => hasWord(text, w))) {
     out.push(`it never mentions ${task.mustMention.join(" or ")}`);
   }
