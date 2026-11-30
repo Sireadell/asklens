@@ -6,7 +6,8 @@ Edit the limits and tasks below. Amounts are US dollars per day (UTC).
 A purchase starts only when both limits have room for the most it could cost:
 $0.26 for a routed request (usually billed far less), or the miner's price for
 a second answer. So each task budget must be at least 0.26, and a budget of
-0.60 stops after about $0.34 of real spend.
+0.60 stops after about $0.34 of real spend. A request that times out keeps its
+full $0.26 counted for the rest of the day, because its cost is unknown.
 
 Each task: name, interval (30m, 2h, 1d), intent, daily_budget_usd, then
   CRYPTO_PRICE        symbol, optional min, max, tolerance_pct (default 1)

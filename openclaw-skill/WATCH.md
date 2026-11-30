@@ -1,8 +1,13 @@
 # Investment watch
 
 <!--
-Watches a price. When it moves enough, the skill buys a search for the reason,
-within the limits below, and tells you. Nothing is traded.
+Watches a price. When it moves enough, the skill prints an ALERT line and buys
+a search for the reason, within the limits below. Nothing is traded. To get
+alerts in a chat, set up a chat channel for the OpenClaw job; otherwise they
+stay in the job's run history.
+
+The first price sets the starting point. A request that times out keeps its
+full $0.26 counted for the rest of the UTC day.
 
 Alert rules:
   prices and temperatures   alert_change_pct, alert_above, alert_below

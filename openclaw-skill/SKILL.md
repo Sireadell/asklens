@@ -1,6 +1,6 @@
 ---
 name: asklens-buyer
-description: Buys fresh Telegraph answers on a schedule (search, questions, temperature, crypto price) with a daily spend cap and second-answer checks.
+description: Buys fresh Telegraph answers on a schedule (search, questions, temperature, crypto price) within a daily spend cap, checks them, and raises an alert with an optional follow-up purchase when something changes enough to matter.
 metadata:
   openclaw:
     requires:
@@ -36,7 +36,7 @@ metadata:
 
 # AskLens Buyer
 
-Your agent runs all day, but what it knows goes old. This skill buys fresh answers from the Telegraph network on a schedule, never spends past your limits, and does not hand your agent a price or temperature that failed its checks.
+Your agent runs all day, but what it knows goes old. This skill buys fresh answers from the Telegraph network on a schedule, never spends past your limits, and does not hand your agent a price or temperature that failed its checks. When a price moves far enough, or a search starts mentioning a word you care about, it raises an alert and can buy a follow-up answer straight away.
 
 Scheduled buying uses no model calls. The script does the buying; the agent only reads the results.
 
@@ -80,7 +80,9 @@ You need Node 20 or later and an Anjoman API key with a funded balance, from htt
 node scripts/buy.mjs schedule
 ```
 
-This prints one `openclaw automations add` command per task, each with its own interval. Read them, then run the ones you want. The jobs run the script directly and stay silent unless something needs your attention. Run `schedule` again after changing an interval, and remove the old job. The printed quoting suits macOS and Linux; on Windows, put the same list into `--command-argv` using your shell's quoting.
+This prints one `openclaw automations add` command per task, each with its own interval. Read them, then run the ones you want. The jobs run the script directly with `--quiet`, so a run prints `NO_REPLY` unless something needs your attention: an alert, a warning, a refusal or a failed purchase. OpenClaw only sends that to you in a chat if a chat channel is set up for the job; without one, it stays in the job's run history. Run `schedule` again after changing an interval, and remove the old job. The printed quoting suits macOS and Linux; on Windows, put the same list into `--command-argv` using your shell's quoting.
+
+A refused purchase exits with code 3, so OpenClaw shows that run as failed even though the limit did its job. Read the `REFUSED` line before treating it as a fault.
 
 A job only sees the Gateway's environment. If you set `BOARD_URL` or other options, set them there or add `--command-env NAME=value` to each job.
 
@@ -111,7 +113,7 @@ Only answers that passed their checks can raise an alert. Lines starting `ALERT`
 - A routed request can cost up to $0.26 while it runs, and is billed only for the answers used (often about $0.01). The skill starts a purchase only when both limits have room for that most. So spending stops up to $0.26 short of a limit, and a limit under $0.26 never buys.
 - A second answer is bought from one named miner at its listed price, never above $0.05.
 - The money is set aside before the request is sent, so two jobs at the same moment cannot both use the same room.
-- A refused request costs nothing. If a request times out or the server fails, the cost is unknown, so the full amount stays counted for that day.
+- A refused request costs nothing. If a request times out or the server fails, the cost is unknown, so the full amount stays counted for that day. One timeout therefore uses $0.26 of room: with a cap near $0.50 it can stop all buying until the next UTC day.
 - If the spend record is damaged, nothing is bought.
 - The limits cover what this skill buys, on this machine. They do not cover other tools using the same key.
 
@@ -164,7 +166,14 @@ Everything is kept in `~/.openclaw/asklens-buyer`: your task file, `ledger.json`
 
 The key handling and the request and miner calls are adapted from Telegraph's official [`anjoman` skill](https://github.com/telegraphprotocol/telegraph-mcp/tree/main/skills/anjoman) (MIT, see `NOTICE.md`). Use that skill for one-off research questions; this one is for scheduled buying under limits.
 
-This skill is made by the author of AskLens, who also runs a miner (TxLens) on Telegraph. The skill does not favour it: the router picks the first miner, and second miners are chosen by their public rank.
+This skill is made by the author of AskLens, who also runs two miners on Telegraph: TxLens (ID 9002) and Telegraph Sentinel (ID 94217603). The skill's code does not name, prefer or exclude either. Telegraph's router picks the first miner. A second answer goes to the best-ranked active miner on Telegraph's public list for that intent that is priced at $0.05 or less, was not used for the first answer and is not run from the same wallet, so one of these two can be picked in the same way as any other miner.
+
+## Known limits
+
+- Tested live only with current OpenClaw automation jobs (2026.11.12). The older heartbeat path, Hermes and ClawHub have not been tried.
+- In the live test the alert fired and started its follow-up search, but that search timed out. No automatic follow-up has finished with an answer yet.
+- The second-answer check has not come up in a live run; it is covered by the tests.
+- Telegraph runs its payments on test networks.
 
 ## Tests
 

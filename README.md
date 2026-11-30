@@ -6,6 +6,144 @@ Live safety checks for the copied link, copied wallet address, or AI answer
 you're about to trust. AskLens brings live Telegraph intelligence to those
 moments without making you leave the workflow you are in.
 
+It also works for agents that keep watch on their own. **AskLens Buyer** is an
+OpenClaw skill that buys fresh Telegraph answers on a schedule, inside a daily
+budget, checks them, and raises an alert when something changes enough to
+matter.
+
+## AskLens Buyer: an OpenClaw agent that keeps watch
+
+Telegraph's use case #21 asks for an agent that keeps doing a useful job, buys
+intelligence within a budget, checks what it bought, and speaks up when it
+finds something significant. AskLens Buyer is built for exactly that, and it
+lives in the [`openclaw-skill`](openclaw-skill) folder.
+
+Here is how the investment watch it ships with behaves:
+
+1. Every 30 minutes an OpenClaw job buys the Bitcoin price from Telegraph.
+2. The answer is checked. It has to be a readable number, in a sensible range,
+   from a real miner. If it is not, the skill buys a second answer from a
+   different miner run from a different wallet, and the two have to agree
+   within 1%. If they don't, the agent is told there is no usable price.
+3. If the price has moved 3% since the last alert, the job prints an `ALERT`
+   line and straight away buys a news search asking what explains the move.
+4. Every purchase has to fit two limits: a daily cap for the whole skill and a
+   daily budget for each task. The money is set aside before the request goes
+   out, so two jobs firing at once can't both spend the same room.
+5. Each paid answer is written down with the miner, the price and the
+   Telegraph receipt hash.
+
+A second task in the same watch searches every 6 hours for exchange hacks,
+withdrawal halts or insolvency, and alerts when the answer starts mentioning
+one of those words.
+
+Nothing is traded. The skill buys information and reports it. The scheduled
+jobs run the script directly, so routine buying uses no AI model calls; the
+agent only reads the results when someone asks.
+
+### What ran live on 30 November 2026
+
+Setup: OpenClaw 2026.11.12, Node 24, an Anjoman key with a test balance.
+Telegraph runs its payments on test networks, so no real money moved.
+
+To see an alert within minutes instead of waiting for a real 3% move, I used
+faster test settings: the price job ran **every 2 minutes** and the alert
+threshold was **0.02%**. The watch in the repository uses 30 minutes and 3%.
+
+| What happened | Result |
+|---|---|
+| Installed with `openclaw skills install ./openclaw-skill --as asklens-buyer` | OpenClaw showed the skill as Ready |
+| Scheduled jobs bought the Bitcoin price three times | $0.01 each, every answer passed its checks first time |
+| On the third buy the price had fallen 0.09% | The alert fired and the follow-up search started by itself |
+| That follow-up search | Timed out. Telegraph returned an error (504) and no answer came back |
+| The same search, run by hand a few minutes later | Answered, $0.02 |
+| Later scheduled buys | Refused by the daily cap, nothing bought |
+
+Total spend across the whole test was at most $0.11 of test balance.
+
+Receipts Telegraph returned for the paid answers:
+
+| Purchase | Receipt hash |
+|---|---|
+| Bitcoin price, scheduled | `0x615720485386f3d2830b7a5352044aade07d073cba26711241782f718eb6b302` |
+| Bitcoin price, scheduled | `0xba4b82e8be6b4829d8ce29104645ed62cbbe269fa81270852dc7bca49a77c2c5` |
+| Bitcoin price, scheduled, the one that raised the alert | `0x50e006c265e0f54bd1ef4f073cb2311406e0f76bf54bc2f8168ff2c839c0bd5a` |
+| News search, run by hand | `0xbc40e27b87ed3be2ceff24712fb8351696388aeea9810376044c34856c46fe02` |
+
+To be clear about the follow-up: the alert and the automatic start of the
+search both worked, but no automatic follow-up has finished with an answer yet.
+An earlier scheduled search timed out the same way. The only search that
+answered was the one run by hand.
+
+### Try it
+
+No key and no spending: the skill's tests run against a fake network.
+
+```bash
+cd openclaw-skill
+node --test "test/*.test.mjs"
+```
+
+With an Anjoman API key in `TELEGRAPH_API_KEY` (from
+[anjoman.ai](https://anjoman.ai/dashboard/api-keys)), from a copy of this
+repository:
+
+```bash
+openclaw skills install ./openclaw-skill --as asklens-buyer
+cd openclaw-skill
+node scripts/buy.mjs init --watch   # writes the investment watch to ~/.openclaw/asklens-buyer
+node scripts/buy.mjs run --due      # buys once for each scheduled task
+node scripts/buy.mjs latest         # what was bought, checked, and from whom
+node scripts/buy.mjs status         # spend today against the cap and each budget
+node scripts/buy.mjs schedule       # prints the OpenClaw job commands to run
+```
+
+`run --due` buys the price and the exchange-incidents search. The first price
+sets the starting point, so an alert needs a later run. Each request can hold
+up to $0.26 while it runs; in the live test the paid answers were billed $0.01
+and $0.02. [`openclaw-skill/SKILL.md`](openclaw-skill/SKILL.md) has the full
+setup, the alert rules and every limit.
+
+### Spend board
+
+The skill can report each paid call to a public spend board. It is off unless
+you set `BOARD_URL`. A report holds a random install ID, the task name, the
+intent, the miner, the amount, the receipt hash and the time. Questions,
+answers and the key are never sent.
+
+The board only counts a purchase once Telegraph's public record of paid calls
+confirms the receipt, the amount and the intent, and only if the report arrived
+before Telegraph published that record. My own test runs are marked **ours**
+and counted apart from everyone else.
+
+The board page is `/spend.html` when you run AskLens with `npm start`. It is
+not on the live AskLens site yet, and it does not yet keep its rows
+permanently.
+
+### What is not done yet
+
+- **No automatic follow-up has finished end to end.** The one in the live
+  test timed out.
+- **Alerts have not reached a chat yet.** OpenClaw can send a job's output to
+  a chat, but only once a chat channel is set up. None was connected in the
+  test, so alerts were seen in OpenClaw's run history.
+- **The second-answer check did not come up live.** All three price answers
+  passed first time. It is covered by the tests only.
+- **Search answers are not cross-checked.** The live one was generic and said
+  Bitcoin was rising right after a small fall.
+- **Word alerts can't read negation.** "No exchange was hacked" still matches
+  "hacked". The skill tells the agent a word match is a reason to read the
+  answer, not proof.
+- **One timeout holds $0.26 for the rest of the day.** If billing is unknown
+  the full hold stays counted, so with a cap near $0.50 a single timeout stops
+  all buying until the next UTC day.
+- **A refused purchase shows as a failed job in OpenClaw**, because the script
+  exits with code 3 when a limit says no.
+- **Only tested with OpenClaw's automation jobs.** Not tested on Hermes or on
+  OpenClaw's older heartbeat tasks. Not listed on ClawHub, and nobody outside
+  has used it yet.
+- **Testnet only**, like all Telegraph payments today.
+
 ## Watch AskLens work
 
 - [ClipGuard on Windows: copy a link and receive a live Telegraph safety result](https://x.com/Sireadell/status/2097041436650676576?s=20)
@@ -17,12 +155,13 @@ moments without making you leave the workflow you are in.
 | ClipGuard for Windows | [See how it works](https://asklens-zoox.onrender.com/pc.html) |
 | Wallet safety in MetaMask | [Open the Snap guide](https://asklens-zoox.onrender.com/metamask.html) |
 | Use from Claude or Cursor | [Open the MCP setup guide](https://asklens-zoox.onrender.com/connect.html) |
+| Keep watch from OpenClaw | [AskLens Buyer skill](openclaw-skill/SKILL.md) |
 | Source code | [github.com/Sireadell/asklens](https://github.com/Sireadell/asklens) |
-| Hackathon | Telegraph Season I, Track 3 Applications |
+| Hackathon | Entered in Telegraph Season I, Track 3 Applications. The AskLens Buyer add-on is being entered in Season II, use case #21 (apps and agents) |
 
 **AskLens is not another search website.** It puts live Telegraph intelligence
-in the clipboard, wallet, and AI tools where people already decide what to
-trust.
+in the clipboard, wallet, AI tools and agents where decisions about trust
+already happen.
 
 ## The dangerous moment is the copy
 
@@ -94,35 +233,35 @@ available.
 
 Telegraph can pick the miner for you. You describe what you need and its router
 sends the request to whichever miner currently ranks best for that job. That is
-the network working as intended, and it is what we want to use wherever we can.
+the network working as intended, and it is what I want to use wherever I can.
 
 The copied-link check now uses it. Wallet and token safety still do not, and
-the reason is measured rather than preferred. On 2026-09-04 we sent ten wallet-fraud requests through Telegraph's
+the reason is measured rather than preferred. On 2026-09-04 I sent ten wallet-fraud requests through Telegraph's
 automatic routing and all ten failed before a miner was chosen. The same ten
 addresses, asked of Telegraph Sentinel by ID, returned ten answers. A day
 earlier, when routing did complete, fraud questions reached a documentation
 miner and a prompt-injection detector, neither of which can assess a wallet.
 
-So the rule is simple. A signal the safety verdict rests on goes to a miner we
+So the rule is simple. A signal the safety verdict rests on goes to a miner I
 know answers it. A signal that adds context around that verdict goes through
 Telegraph's router.
 
 | Signal | How it is called | Why |
 |---|---|---|
 | Copied link safety | Telegraph's router (`URL_SCAN`) | The router can choose the currently preferred URL safety miner, and AskLens can watch whether results improve. |
-| Fraud check, wallet and token | Direct to Telegraph Sentinel | Automatic routing returned nothing on all ten of our test requests. This is the signal a dangerous verdict rests on. |
-| Holder count | Direct to TxLens | The same category of risk. We did not move a safety-critical signal onto a path we had not proven. |
+| Fraud check, wallet and token | Direct to Telegraph Sentinel | Automatic routing returned nothing on all ten of my test requests. This is the signal a dangerous verdict rests on. |
+| Holder count | Direct to TxLens | The same category of risk. I did not move a safety-critical signal onto a path I had not proven. |
 | Token price | Telegraph's router (`CRYPTO_PRICE`) | Context only, never changes the verdict, so the router's own reliability is an acceptable risk here. |
 
-We also looked for two more signals a token check could use, and neither made
+I also looked for two more signals a token check could use, and neither made
 it in:
 
-**Total value locked, dropped.** We asked the router for USDC's TVL by contract
+**Total value locked, dropped.** I asked the router for USDC's TVL by contract
 address on 2026-09-08. It answered with confidence 1 and no visible error, and
 the number it returned was Ethereum's TVL, labelled `token_symbol: "ETH"`, not
 USDC's. A router that fails is a nuisance. A router that answers the wrong
 question with full confidence is worse, since it looks exactly like a correct
-answer. We are not shipping a signal that can do that.
+answer. I am not shipping a signal that can do that.
 
 **Honeypot detection, not available at all.** Exactly one miner on the live
 network claims this, TrustGate (registered id 8421), described as detecting
@@ -130,11 +269,11 @@ network claims this, TrustGate (registered id 8421), described as detecting
 active and scored it as recently as this morning, ranked 12th on
 `FRAUD_DETECTION`. Its declared endpoint, and the one in its own published
 spec, both return HTTP 404. It is being ranked and shown as available while
-unable to answer a single request. We checked our own reachability against it
+unable to answer a single request. I checked my own reachability against it
 in the same minute with Sentinel, which answered normally, so this is
-TrustGate's outage, not ours.
+TrustGate's outage, not mine.
 
-**The router itself, retested same-day.** On 2026-09-08 we ran the price and
+**The router itself, retested same-day.** On 2026-09-08 I ran the price and
 TVL calls above seven times through automatic routing. Two succeeded quickly.
 Five failed, four of them timing out at 61 to 62 seconds before returning
 HTTP 504. That is the real number worth knowing if you are building on
@@ -144,7 +283,7 @@ good the eventual answer is. This is why the new price signal above is capped
 at 6 seconds client-side and simply omitted if it does not make it back in
 time, rather than left to run its full course.
 
-The fix we would suggest is to let a request declare the evidence it needs, such
+The fix I would suggest is to let a request declare the evidence it needs, such
 as a sanctions lookup or a funding-pattern check, so the router can drop miners
 that cannot provide it before ranking the rest. Competition stays exactly as it
 is, and a wallet investigation stops landing on a miner that reads text for
@@ -152,7 +291,7 @@ prompt injection or one whose endpoint no longer exists.
 
 ## Telegraph team feedback
 
-Before shipping ClipGuard, we asked the Telegraph team how a multi-miner URL
+Before shipping ClipGuard, I asked the Telegraph team how a multi-miner URL
 safety check should use the network. Their guidance was to keep miner selection
 organic, rather than hardcoding a script to keep calling the same miners. The
 screenshots below are the original conversation.
@@ -161,13 +300,14 @@ screenshots below are the original conversation.
 
 ![Telegraph team feedback on ClipGuard, part two](evidence/telegraph-team-confirmation-2.png)
 
-## Three places, one intelligence layer
+## Four places, one intelligence layer
 
 | Where you are | What AskLens does |
 |---|---|
 | Windows clipboard | ClipGuard checks a copied link or wallet address. |
 | Claude, Cursor, or another MCP tool | AskLens brings live, source-backed information into the answer. |
 | MetaMask | The AskLens Snap shows a live wallet-risk warning before approval. |
+| An OpenClaw agent | AskLens Buyer buys checked answers on a schedule, within a budget, and raises an alert. |
 
 The person still decides what to do. AskLens supplies the live signal and its
 reason.
@@ -179,13 +319,21 @@ reason.
   with a direct on-chain read, then sends it to Telegraph for the matching
   check: a fraud request for a wallet, or a holder-count and fraud check for
   a contract.
-- AskLens ships a Windows client, MetaMask Snap, and MCP setup flow.
+- AskLens ships a Windows client, MetaMask Snap, MCP setup flow and an
+  OpenClaw skill.
 - AskLens MCP has a simple `check_this` action for a link, wallet address, or
   transaction hash. The specialist link, wallet, and token-contract actions
   remain available when an AI needs a specific check.
-- We run two Telegraph miners: TxLens (ID 9002) and Telegraph Sentinel
-  (ID 94217603).
-- The repository test suite passes with `npm test`.
+- AskLens Buyer's four receipt hashes from the 30 November live test are
+  listed above.
+- The builder of AskLens also runs two Telegraph miners, TxLens (ID 9002) and
+  Telegraph Sentinel (ID 94217603). ClipGuard calls them by ID for wallet and
+  token checks, as explained above. AskLens Buyer's code does not name,
+  prefer or exclude either of them: Telegraph's router picks the first miner,
+  and a second answer goes to the best-ranked eligible miner on Telegraph's
+  public list, which could be one of these two like any other.
+- The app's 157 tests pass with `npm test`, and the skill's 67 tests pass
+  with `node --test "test/*.test.mjs"` in `openclaw-skill`.
 
 ## Run it locally
 
@@ -200,10 +348,17 @@ npm start
 
 On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
-Run the tests with:
+Run the app's tests with:
 
 ```bash
 npm test
+```
+
+Run the OpenClaw skill's tests (no key needed, nothing is bought) with:
+
+```bash
+cd openclaw-skill
+node --test "test/*.test.mjs"
 ```
 
 To run ClipGuard from source:
@@ -214,12 +369,14 @@ npm install
 npm run watch
 ```
 
-## Current focus: make existing protection stronger
+## Current focus
 
-AskLens is improving the checks it already ships before adding a new category.
-The priority is clear results, complete supporting proof, fast rechecks, and
-honest caution whenever Telegraph does not return enough evidence to call
-something safe.
+For ClipGuard, the Snap and the MCP, the priority is clear results, complete
+supporting proof, fast rechecks, and honest caution whenever Telegraph does not
+return enough evidence to call something safe.
+
+For AskLens Buyer, the next steps are an automatic follow-up that finishes with
+an answer, and alerts delivered to a chat.
 
 ## Network
 
@@ -227,6 +384,9 @@ AskLens pays for Telegraph answers with an Anjoman API key
 (`TELEGRAPH_API_KEY`) from a test balance, and keeps each paid miner, amount
 and receipt hash. Without a key it falls back to x402 payments in Base Sepolia
 testnet USDC. It does not move real money.
+
+AskLens Buyer pays only with an Anjoman key, from the same kind of test
+balance.
 
 ## Honest limits
 
