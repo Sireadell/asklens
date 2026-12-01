@@ -103,7 +103,7 @@ No key and no spending: the skill's tests run against a fake network.
 
 ```bash
 cd openclaw-skill
-node --test "test/*.test.mjs"
+node --test test/*.test.mjs
 ```
 
 With an Anjoman API key in `TELEGRAPH_API_KEY` (from
@@ -154,9 +154,10 @@ went up.
 - **Alerts have not reached a chat yet.** OpenClaw can send a job's output to
   a chat, but only once a chat channel is set up. None was connected in the
   test, so alerts were seen in OpenClaw's run history.
-- **The second price answer did not come up live.** All three price answers
-  passed first time. It is covered by the tests only. A second search answer
-  did come up once, in the Node run.
+- **A second price answer has not been accepted live.** One was bought 8
+  times in an early run, after a bug of mine rejected good first answers. None
+  was usable, so no price was reported. The bug is fixed. A second search
+  answer was accepted once, in a Node run.
 - **Search answers are not cross-checked.** One accepted answer is used; two
   answers are never compared with each other.
 - **Word alerts can't read negation.** "No exchange was hacked" still matches
@@ -353,11 +354,12 @@ reason.
   and a second answer goes to the best-ranked eligible miner on Telegraph's
   public list, which could be one of these two like any other.
 - The app's 157 tests pass with `npm test`, and the skill's 78 tests pass
-  with `node --test "test/*.test.mjs"` in `openclaw-skill`.
+  with `node --test test/*.test.mjs` in `openclaw-skill`.
 
 ## Run it locally
 
-AskLens needs Node.js 20 or later.
+AskLens needs Node.js 20 or later. To run the tests on Windows, use Node.js 22
+or later.
 
 ```bash
 npm ci
@@ -378,7 +380,7 @@ Run the OpenClaw skill's tests (no key needed, nothing is bought) with:
 
 ```bash
 cd openclaw-skill
-node --test "test/*.test.mjs"
+node --test test/*.test.mjs
 ```
 
 To run ClipGuard from source:

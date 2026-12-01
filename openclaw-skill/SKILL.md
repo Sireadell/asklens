@@ -196,11 +196,14 @@ This skill is made by the author of AskLens, who also runs two miners on Telegra
 - Alerts have not been delivered to a chat; no chat channel was set up in testing.
 - Inside OpenClaw, an alert fired and its automatic follow-up search was answered, but that answer's source links had nothing to do with the question. The link check was added after that run.
 - Run with Node, the first follow-up answer was off the subject and was not accepted, and a second miner's answer was. That answer said no news explained the move, and its sources included an older article and general pages. The "found nothing" check was added after that run and is covered by tests only.
-- A second price or weather answer has not come up in a live run; it is covered by the tests.
+- A second price answer was bought live 8 times in one early run, after a bug of mine rejected good first answers. None was usable, so no price was reported. The bug is fixed; a second price answer has not been accepted live.
+- A second weather answer has not come up in a live run; it is covered by the tests.
 - Telegraph runs its payments on test networks.
 
 ## Tests
 
 ```
-node --test "test/*.test.mjs"
+node --test test/*.test.mjs
 ```
+
+On Windows, run the tests with Node 22 or later.
