@@ -193,6 +193,25 @@ export function sourcesOf(answer, words) {
   return [...found].slice(0, 3);
 }
 
+// A question about "the last 24 hours" or "today" answered from pages dated
+// weeks ago. Only dates written in the address itself are read, and a page with
+// no date in its address is never judged. Returns a plain warning or null.
+const RECENT_ASK = /\b(last|past) (24|48|72) hours?\b|\btoday\b|\bthis (morning|week)\b|\bright now\b|\blatest\b/i;
+const DAY_MS = 86_400_000;
+
+export function oldSources(question, links, now = new Date()) {
+  if (!RECENT_ASK.test(String(question))) return null;
+  const dated = [];
+  for (const link of links ?? []) {
+    const m = String(link).match(/(20\d\d)[/-](\d\d)[/-](\d\d)/);
+    const when = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN;
+    if (Number.isFinite(when)) dated.push({ day: `${m[1]}-${m[2]}-${m[3]}`, when });
+  }
+  if (!dated.length || dated.some((d) => now.getTime() - d.when <= 3 * DAY_MS)) return null;
+  const days = [...new Set(dated.map((d) => d.day))].sort().join(" and ");
+  return `its sources are dated ${days}, older than the period the question asked about`;
+}
+
 // An answer that says it found nothing. "No exchange reported a hack" is a real
 // answer to a question and is not matched.
 const FOUND_NOTHING = [

@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decide, decideText, assess, sourcesOf } from "./check.mjs";
+import { decide, decideText, assess, sourcesOf, oldSources } from "./check.mjs";
 import { openLedger, writeAtomic, utcDay, dollars } from "./ledger.mjs";
 import { askTelegraph, listMiners, chooseSecondMiners, AUTO_HOLD_MICROS } from "./telegraph.mjs";
 import { reportSpend } from "./board.mjs";
@@ -122,7 +122,10 @@ export async function runTask(task, config, deps) {
         } else verdict = { ...verdict, note: `${verdict.note}; second answer also not accepted: ${next.note}` };
       }
     }
-    if (verdict.value !== null && used) verdict.sources = sourcesOf(used.answer, task.mustMention);
+    if (verdict.value !== null && used) {
+      verdict.sources = sourcesOf(used.answer, task.mustMention);
+      verdict.sourceNote = oldSources(question, verdict.sources, clock());
+    }
     await Promise.all(reports);
     return finish(verdict, got, warnings);
   }
@@ -133,6 +136,7 @@ export async function runTask(task, config, deps) {
       intent: task.intentName,
       question,
       sources: verdict.sources,
+      source_note: verdict.sourceNote ?? undefined,
       status: verdict.status,
       value: verdict.value,
       unit: task.kind === "price" ? "USD" : task.kind === "temperature" ? "C" : undefined,
@@ -188,6 +192,7 @@ export function describe(result, now = new Date()) {
       : `${result.status}: ${said()}`;
   if (!result.unit && !NO_VALUE_LABEL[result.status]) {
     body += result.sources?.length ? `\n  sources: ${flat(result.sources.join(" "))}` : "\n  sources: none given";
+    if (result.source_note) body += `\n  WARNING: ${flat(result.source_note)}`;
   }
   const proof = (result.answers ?? [])
     .map((a) => `${a.miner ?? "unknown miner"}${a.cost_usd === null ? "" : ` $${a.cost_usd}`}${a.receipt_hash ? ` receipt ${a.receipt_hash}` : ""}`)

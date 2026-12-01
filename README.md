@@ -90,6 +90,7 @@ Both used the same test settings (every 2 minutes, 0.02%).
 |---|---|---|
 | Inside OpenClaw 2026.11.12 | A price alert fired and the automatic follow-up search was answered, $0.02. Its source links turned out to have nothing to do with the question. That is why the source checks were added; the link check was written after this run | `0x68896b058ab8b27c5d5827c213de76f28c43fb0a5c14b2d6e055b99eaaca1085` |
 | The skill run directly with Node, not inside OpenClaw | A -0.03% alert fired. The first search answer was off the subject and was not accepted, so a second miner was asked and its answer was accepted, $0.01 each | `0x4cb410b578b90041f5ad4c644945a138eeb456a137f64be57e074cfc811fbe43`, `0xd728e3123b530f1d64c8b412e269655b818342489d3b47257cf41cace6647d0c` |
+| Node again on 1 December, clean data folder | Price $61,271.90, then $61,230.19. A -0.07% alert fired. Both search miners' answers were off the subject and were refused, so the agent was told "doubtful, do not report as a finding". The 6-hourly exchange search came back with sources dated weeks earlier, and the answer now carries a warning saying so. About $0.07 in all | `0x02cb2ce0a253ca7d239d8e8dab23c866358bb83cb82fc6119643635cd7a58664`, `0x3a0ca9f6f9b93c155c4a30b274203a08687254048c71c514ebcf13fb2d8f2991`, `0x55a7c0a6e7d6fff55e86c20f140d5eceee84de3f25fcb8ee1b4079ddd8b62b53`, `0xb31c0417e560da0289087759af46fd98ae05d8977b6ac8aac71d0717648a2837`, `0x2ce7521d00c80342d049e2dbcd2e4b6040c1411e95e16fa6f0c5994ff163deb8` |
 
 The accepted answer in the Node run said no news explained the move, and its
 sources included an older prediction article and general pages. The rule that
@@ -146,7 +147,9 @@ went up.
 
 - **The search checks cannot tell whether an answer is true.** They catch an
   answer that says it found nothing, is off the subject, runs against the
-  move, or has no web page about the subject. They cannot tell whether a
+  move, or has no web page about the subject. When a question asks about
+  "the last 24 hours" and every source link carries a date weeks old, the
+  result is marked with a warning. Beyond that they cannot tell whether a
   source is recent or really supports the answer.
 - **Alerts have not reached a chat yet.** OpenClaw can send a job's output to
   a chat, but only once a chat channel is set up. None was connected in the
@@ -349,7 +352,7 @@ reason.
   prefer or exclude either of them: Telegraph's router picks the first miner,
   and a second answer goes to the best-ranked eligible miner on Telegraph's
   public list, which could be one of these two like any other.
-- The app's 157 tests pass with `npm test`, and the skill's 77 tests pass
+- The app's 157 tests pass with `npm test`, and the skill's 78 tests pass
   with `node --test "test/*.test.mjs"` in `openclaw-skill`.
 
 ## Run it locally

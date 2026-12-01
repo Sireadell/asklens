@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { main, EXIT } from "../scripts/buy.mjs";
 import { parseTaskFile, ConfigError } from "../scripts/lib/config.mjs";
-import { decideText, sourcesOf } from "../scripts/lib/check.mjs";
+import { decideText, sourcesOf, oldSources } from "../scripts/lib/check.mjs";
 import { readLatest } from "../scripts/lib/run.mjs";
 import { tempDir, reply, network, miner, ledgerOf, config } from "./helpers.mjs";
 
@@ -151,4 +151,15 @@ test("when both answers fail the checks the agent is told not to report it", asy
   });
   assert.equal(result.status, "doubtful");
   assert.match(text, /DOUBTFUL, do not report as a finding/);
+});
+
+test("a question about the last 24 hours warns when every dated source is old", () => {
+  const now = new Date("2026-12-01T12:00:00Z");
+  const ask = "Have any exchanges reported a hack in the last 24 hours?";
+  const old = ["https://a.com/news/2026-09-24/bitget-breach", "https://b.com/2026/11/07/mercado-attack"];
+  assert.match(oldSources(ask, old, now), /dated 2026-09-24 and 2026-11-07/);
+  // A recent page, an undated page only, or a question with no time window: no warning.
+  assert.equal(oldSources(ask, [...old, "https://c.com/2026/11/30/fresh"], now), null);
+  assert.equal(oldSources(ask, ["https://c.com/story"], now), null);
+  assert.equal(oldSources("What is bitcoin?", old, now), null);
 });
