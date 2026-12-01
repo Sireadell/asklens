@@ -265,7 +265,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .home-hero-grid { min-height: 500px; display: grid; grid-template-columns: .92fr 1.08fr; gap: 48px; align-items: center; }
 .home-copy { padding: 56px 0; }
 .home-kicker { margin: 0 0 18px; color: #2583ff; font-size: 14px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.home-copy h1 { margin: 0; font-size: clamp(48px, 5.2vw, 76px); line-height: 1.06; letter-spacing: 0; }
+.home-copy h1 { margin: 0; font-size: clamp(48px, 5.2vw, 76px); line-height: 1.06; letter-spacing: 0; text-wrap: balance; }
 .home-copy > p:not(.home-kicker) { max-width: 530px; margin: 24px 0 0; color: #c0c8d2; font-size: 20px; line-height: 1.55; }
 .hero-actions { display: flex; align-items: center; gap: 38px; margin-top: 30px; }
 .home-primary { display: inline-flex; justify-content: center; align-items: center; min-width: 240px; padding: 18px 22px; background: #1d70f7; color: white; font-size: 18px; font-weight: 650; text-decoration: none; border-radius: 6px; }
