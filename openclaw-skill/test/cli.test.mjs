@@ -92,6 +92,23 @@ test("without a key nothing is requested", async (t) => {
   assert.match(text(), /No key/);
 });
 
+test("without a key one line names every waiting task", async (t) => {
+  const { call, net, lines } = setup(t, { TELEGRAPH_API_KEY: "", ANJOMAN_HOME: tempDir(t) });
+  await call("init", "--watch");
+  lines.length = 0;
+  assert.equal(await call("run", "--due"), EXIT.error);
+  assert.equal(net.calls.length, 0);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Waiting: .+, .+/);
+});
+
+test("init and status say when no key is set", async (t) => {
+  const { call, text } = setup(t, { TELEGRAPH_API_KEY: "", ANJOMAN_HOME: tempDir(t) });
+  await call("init");
+  await call("status");
+  assert.equal((text().match(/no key found/gi) ?? []).length, 2);
+});
+
 test("schedule prints one command job per task", async (t) => {
   const { call, lines } = setup(t);
   await call("init");

@@ -69,6 +69,7 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
       copyFileSync(flags.watch ? WATCH_TEMPLATE : TEMPLATE, file);
       out(`Task file written: ${file}\nEdit the tasks and limits, then run: node "${SCRIPT}" run --due`);
     }
+    if (!readKey(env)) out("Warning: no key found. Set TELEGRAPH_API_KEY to an Anjoman API key before the first scheduled run, or nothing can be bought.");
     return EXIT.ok;
   }
   if (command === "latest") {
@@ -92,6 +93,7 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
       const when = t.onlyOnAlert ? "runs only after an alert" : wait ? `due in ${Math.ceil(wait / 60_000)} min` : "due now";
       out(`  ${t.name}: ${dollars(spent.byTask[t.name] ?? 0)} of ${dollars(t.budgetMicros)}, ${when}`);
     }
+    if (!readKey(env)) out("No key found. Set TELEGRAPH_API_KEY to an Anjoman API key, or nothing can be bought.");
     const unsure = data.entries.filter((e) => e.day === day && (e.status === "unconfirmed" || e.status === "reserved")).length;
     if (unsure) out(`${unsure} request(s) with unknown or pending billing are counted at their full hold.`);
     return EXIT.ok;
@@ -119,6 +121,15 @@ export async function main(argv, { env = process.env, fetchFn = fetch, clock = (
   }
 
   const key = readKey(env);
+  // One clear line when nothing can be bought, naming every task that is waiting.
+  if (!key) {
+    const lastRun = openLedger(dir).read().lastRun;
+    const waiting = tasks.filter((t) => flags.force || only || dueIn(t, lastRun[t.name], clock()) === 0).map((t) => t.name);
+    if (waiting.length) {
+      out(`ERROR No key. Set TELEGRAPH_API_KEY to an Anjoman API key. Nothing was bought. Waiting: ${waiting.join(", ")}.`);
+      return EXIT.error;
+    }
+  }
   let code = EXIT.ok;
   let said = false;
   // A follow-up buys at once, inside the same limits, and never starts another.
